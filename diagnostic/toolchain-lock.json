@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "sh": {
+    "version": "GNU binutils 2.44, big-endian SH2 assembly only",
+    "package_url": "https://media.githubusercontent.com/media/dreamsdk/setup-packages/58a8c591d0ec5e2522f8478dbb41caad36680b8a/sh-elf-toolchain/sh-elf-20250707-gcc-15.1.0-binutils-2.44-newlib-4.5.0.20241231-x64/sh-elf-toolchain-bin.7z",
+    "package_sha256": "cbf54e94735f79ae64422a1271fded339f712a57ca1abcc5bb7b4b79d814b510",
+    "files": {
+      "sh-elf-as.exe": "e464f2ec934d16d11b0d76b7de5ae7594ffda4e4ba7767e1bc5daceb28cbd450",
+      "sh-elf-ld.exe": "15ed5d6b70b0f3efb7f60d739e2145b5d4a4532d995016961b0667cb61be6ab3",
+      "sh-elf-objcopy.exe": "9eee6e17c94e566c5f3c195e5b1b46b838fcf29e38ca244078ce3df540b882af"
+    }
+  },
+  "md": {
+    "version": "GNU binutils 2.40 from SGDK 2.11",
+    "package_url": "https://github.com/Stephane-D/SGDK/releases/download/v2.11/sgdk211.7z",
+    "package_sha256": "5cc704b7e3a15183c33e721a1d7f84c067cf78808754556d03bb14764df51437",
+    "files": {
+      "as.exe": "49fb7f41a35986daea8ea732740e881459cc29ed0f052a5cb6998f1bd6e8f113",
+      "ld.exe": "1376cb818bfd35cb50fb653c7b091af0993f3e69c25d99139778a86b97d3f41c"
+    }
+  },
+  "emulator": {
+    "version_reported": "PicoDrive 2.05-1890c29",
+    "source_revision_reported": "1890c2932234c9d30f4cd3851d02228baae8f09e",
+    "source_url": "https://github.com/libretro/picodrive/tree/1890c2932234c9d30f4cd3851d02228baae8f09e",
+    "binary_url": "https://buildbot.libretro.com/nightly/windows/x86_64/latest/picodrive_libretro.dll.zip",
+    "binary_archive_sha256": "33d51dea03b392b0f67f1ff3da68367219e691a3dc8ba24d14d97d0ff225552b",
+    "dll_sha256": "0fdc467cbbba404a71817a6af03e705706ab8c18c86907d6fc5647eed08b4e6d",
+    "note": "The nightly URL changes. Retain the private exact-hash archive. The binary was downloaded, not rebuilt locally."
+  }
+}

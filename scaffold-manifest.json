@@ -1,0 +1,2980 @@
+{
+  "schema": 1,
+  "stage": "PARTIAL_WORLD_RECORDS",
+  "functions": [
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/boot",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_boot",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/reset",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_reset",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/timer_read",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_timer_read",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/timer_calibrate",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_timer_calibrate",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/master_start",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_master_start",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/slave_start",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_slave_start",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/m68k_service_start",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_m68k_service_start",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/interrupt_install",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_interrupt_install",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/watchdog_poll",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_watchdog_poll",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/shutdown",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_shutdown",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/cache_publish",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_cache_publish",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/cache_acquire",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_cache_acquire",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/cache_purge",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_cache_purge",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/bus_acquire",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_bus_acquire",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/bus_release",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_bus_release",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/rom_readers_park",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_rom_readers_park",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/rom_readers_resume",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_rom_readers_resume",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/rom_bank_select",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_rom_bank_select",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/comm_send",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_comm_send",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/comm_receive",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_comm_receive",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/framebuffer_acquire",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_framebuffer_acquire",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/framebuffer_clear",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_framebuffer_clear",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/framebuffer_present",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_framebuffer_present",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/framebuffer_release",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_framebuffer_release",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/vdp_hud_submit",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_vdp_hud_submit",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/vdp_dma_submit",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_vdp_dma_submit",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/pad_poll",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_pad_poll",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/pad_detect",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_pad_detect",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/pad_override",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_pad_override",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/pad_disconnect",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_pad_disconnect",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/pwm_start",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_pwm_start",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/pwm_submit",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_pwm_submit",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/pwm_refill",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_pwm_refill",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/pwm_stop",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_pwm_stop",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/stream_request",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_stream_request",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/stream_checksum",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_stream_checksum",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/stream_publish",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_stream_publish",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/stream_prefetch",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_stream_prefetch",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/raw_sd_read",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_raw_sd_read",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/physical_cd_detect",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_physical_cd_detect",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/physical_cd_pcm",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_physical_cd_pcm",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,7: platform/physical_cd_cdda",
+      "file": "runtime/src/platform.c",
+      "header": "runtime/include/port/platform.h",
+      "function": "port_platform_physical_cd_cdda",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "platform"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/manifest_bind",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_manifest_bind",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/edition_validate",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_edition_validate",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/cache_header_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_cache_header_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/tag_resolve",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_tag_resolve",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/dependency_walk",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_dependency_walk",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/absence_record",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_absence_record",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/map_identity_validate",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_map_identity_validate",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/map_load",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_map_load",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/map_unload",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_map_unload",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/geometry_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_geometry_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/material_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_material_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/lightmap_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_lightmap_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/sky_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_sky_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/water_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_water_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/collision_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_collision_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/portals_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_portals_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/spawn_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_spawn_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/items_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_items_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/objective_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_objective_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/teleporter_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_teleporter_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/lift_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_lift_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/ladder_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_ladder_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/navigation_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_navigation_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/weapon_rules_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_weapon_rules_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/vehicle_rules_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_vehicle_rules_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/animation_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_animation_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/audio_binding_decode",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_audio_binding_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 2,3,5,9: source/source_error_quantify",
+      "file": "runtime/src/source.c",
+      "header": "runtime/include/port/source.h",
+      "function": "port_source_source_error_quantify",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "source"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/initialize",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_initialize",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/fixed_tick",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_fixed_tick",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/replay_record",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_replay_record",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/replay_apply",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_replay_apply",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/snapshot_publish",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_snapshot_publish",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_spawn",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_spawn",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_despawn",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_despawn",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_move",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_move",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_damage",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_damage",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_shield",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_shield",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_health",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_health",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_overshield",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_overshield",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_camouflage",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_camouflage",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_death",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_death",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_respawn",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_respawn",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_pickup",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_pickup",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_drop",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_drop",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_water",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_water",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_material",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_material",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_ladder",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_ladder",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_lift",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_lift",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/actor_teleport",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_actor_teleport",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/score_award",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_score_award",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/suicide_apply",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_suicide_apply",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/match_start",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_match_start",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/match_end",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_match_end",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/match_restart",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_match_restart",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/match_pause",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_match_pause",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: simulation/match_resume",
+      "file": "runtime/src/simulation.c",
+      "header": "runtime/include/port/simulation.h",
+      "function": "port_simulation_match_resume",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "simulation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: bots/initialize",
+      "file": "runtime/src/bots.c",
+      "header": "runtime/include/port/bots.h",
+      "function": "port_bots_initialize",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "bots"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: bots/perceive",
+      "file": "runtime/src/bots.c",
+      "header": "runtime/include/port/bots.h",
+      "function": "port_bots_perceive",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "bots"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: bots/select_goal",
+      "file": "runtime/src/bots.c",
+      "header": "runtime/include/port/bots.h",
+      "function": "port_bots_select_goal",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "bots"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: bots/route_find",
+      "file": "runtime/src/bots.c",
+      "header": "runtime/include/port/bots.h",
+      "function": "port_bots_route_find",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "bots"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: bots/route_follow",
+      "file": "runtime/src/bots.c",
+      "header": "runtime/include/port/bots.h",
+      "function": "port_bots_route_follow",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "bots"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: bots/avoid_obstacle",
+      "file": "runtime/src/bots.c",
+      "header": "runtime/include/port/bots.h",
+      "function": "port_bots_avoid_obstacle",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "bots"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: bots/aim",
+      "file": "runtime/src/bots.c",
+      "header": "runtime/include/port/bots.h",
+      "function": "port_bots_aim",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "bots"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: bots/fire",
+      "file": "runtime/src/bots.c",
+      "header": "runtime/include/port/bots.h",
+      "function": "port_bots_fire",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "bots"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: bots/throw_grenade",
+      "file": "runtime/src/bots.c",
+      "header": "runtime/include/port/bots.h",
+      "function": "port_bots_throw_grenade",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "bots"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: bots/melee",
+      "file": "runtime/src/bots.c",
+      "header": "runtime/include/port/bots.h",
+      "function": "port_bots_melee",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "bots"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: bots/pickup",
+      "file": "runtime/src/bots.c",
+      "header": "runtime/include/port/bots.h",
+      "function": "port_bots_pickup",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "bots"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: bots/board_vehicle",
+      "file": "runtime/src/bots.c",
+      "header": "runtime/include/port/bots.h",
+      "function": "port_bots_board_vehicle",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "bots"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: bots/drive_vehicle",
+      "file": "runtime/src/bots.c",
+      "header": "runtime/include/port/bots.h",
+      "function": "port_bots_drive_vehicle",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "bots"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: bots/respawn",
+      "file": "runtime/src/bots.c",
+      "header": "runtime/include/port/bots.h",
+      "function": "port_bots_respawn",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "bots"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5: bots/skill_apply",
+      "file": "runtime/src/bots.c",
+      "header": "runtime/include/port/bots.h",
+      "function": "port_bots_skill_apply",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "bots"
+    },
+    {
+      "requirement": "PORT-PLAN sections 3,5,6: collision/trace",
+      "file": "runtime/src/collision.c",
+      "header": "runtime/include/port/collision.h",
+      "function": "port_collision_trace",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "collision"
+    },
+    {
+      "requirement": "PORT-PLAN sections 3,5,6: collision/sweep",
+      "file": "runtime/src/collision.c",
+      "header": "runtime/include/port/collision.h",
+      "function": "port_collision_sweep",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "collision"
+    },
+    {
+      "requirement": "PORT-PLAN sections 3,5,6: collision/capsule_world",
+      "file": "runtime/src/collision.c",
+      "header": "runtime/include/port/collision.h",
+      "function": "port_collision_capsule_world",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "collision"
+    },
+    {
+      "requirement": "PORT-PLAN sections 3,5,6: collision/ground_support",
+      "file": "runtime/src/collision.c",
+      "header": "runtime/include/port/collision.h",
+      "function": "port_collision_ground_support",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "collision"
+    },
+    {
+      "requirement": "PORT-PLAN sections 3,5,6: collision/slope_support",
+      "file": "runtime/src/collision.c",
+      "header": "runtime/include/port/collision.h",
+      "function": "port_collision_slope_support",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "collision"
+    },
+    {
+      "requirement": "PORT-PLAN sections 3,5,6: collision/bridge_support",
+      "file": "runtime/src/collision.c",
+      "header": "runtime/include/port/collision.h",
+      "function": "port_collision_bridge_support",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "collision"
+    },
+    {
+      "requirement": "PORT-PLAN sections 3,5,6: collision/overhang_test",
+      "file": "runtime/src/collision.c",
+      "header": "runtime/include/port/collision.h",
+      "function": "port_collision_overhang_test",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "collision"
+    },
+    {
+      "requirement": "PORT-PLAN sections 3,5,6: collision/projectile_test",
+      "file": "runtime/src/collision.c",
+      "header": "runtime/include/port/collision.h",
+      "function": "port_collision_projectile_test",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "collision"
+    },
+    {
+      "requirement": "PORT-PLAN sections 3,5,6: collision/vehicle_sweep",
+      "file": "runtime/src/collision.c",
+      "header": "runtime/include/port/collision.h",
+      "function": "port_collision_vehicle_sweep",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "collision"
+    },
+    {
+      "requirement": "PORT-PLAN sections 3,5,6: collision/sprite_depth_test",
+      "file": "runtime/src/collision.c",
+      "header": "runtime/include/port/collision.h",
+      "function": "port_collision_sprite_depth_test",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "collision"
+    },
+    {
+      "requirement": "PORT-PLAN sections 3,5,6: collision/material_query",
+      "file": "runtime/src/collision.c",
+      "header": "runtime/include/port/collision.h",
+      "function": "port_collision_material_query",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "collision"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/source_bind",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_source_bind",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/equip",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_equip",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/pickup",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_pickup",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/drop",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_drop",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/swap",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_swap",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/fire",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_fire",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/release",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_release",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/reload",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_reload",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/reload_interrupt",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_reload_interrupt",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/ammo_update",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_ammo_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/heat_update",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_heat_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/charge_update",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_charge_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/cadence_update",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_cadence_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/spread_sample",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_spread_sample",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/trace_damage",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_trace_damage",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/animation_event",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_animation_event",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/muzzle_event",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_muzzle_event",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/zoom_update",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_zoom_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/melee_begin",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_melee_begin",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/melee_event",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_melee_event",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/melee_damage",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_melee_damage",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/projectile_spawn",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_projectile_spawn",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/projectile_tick",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_projectile_tick",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/projectile_attach",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_projectile_attach",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/projectile_detonate",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_projectile_detonate",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/grenade_select",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_grenade_select",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/grenade_throw",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_grenade_throw",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/grenade_bounce",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_grenade_bounce",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/grenade_attach",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_grenade_attach",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/grenade_fuse",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_grenade_fuse",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/grenade_explode",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_grenade_explode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/flame_emit",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_flame_emit",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/flame_world_tick",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_flame_world_tick",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/needler_combine",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_needler_combine",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: weapons/damage_attribute",
+      "file": "runtime/src/weapons.c",
+      "header": "runtime/include/port/weapons.h",
+      "function": "port_weapons_damage_attribute",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "weapons"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/source_bind",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_source_bind",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/spawn",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_spawn",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/despawn",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_despawn",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/respawn",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_respawn",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/board",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_board",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/leave",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_leave",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/seat_update",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_seat_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/drive",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_drive",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/suspension",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_suspension",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/hover",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_hover",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/flight",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_flight",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/bank_pitch",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_bank_pitch",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/tyre_update",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_tyre_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/turret_aim",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_turret_aim",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/mounted_fire",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_mounted_fire",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/damage",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_damage",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/splatter",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_splatter",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/occupant_update",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_occupant_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/source_hidden_occupant_validate",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_source_hidden_occupant_validate",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/sprite_pose_select",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_sprite_pose_select",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/sprite_coverage_validate",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_sprite_coverage_validate",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/sprite_pivot_apply",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_sprite_pivot_apply",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/sprite_near_clip",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_sprite_near_clip",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/sprite_world_occlude",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_sprite_world_occlude",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5: vehicles/sprite_damage_state",
+      "file": "runtime/src/vehicles.c",
+      "header": "runtime/include/port/vehicles.h",
+      "function": "port_vehicles_sprite_damage_state",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "vehicles"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/camera_update",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_camera_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/first_person_update",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_first_person_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/first_person_animation",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_first_person_animation",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/reticle_update",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_reticle_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/tracker_update",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_tracker_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/hud_update",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_hud_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/player_sprite_select",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_player_sprite_select",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/armor_mask_apply",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_armor_mask_apply",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/shield_effect",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_shield_effect",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/camouflage_effect",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_camouflage_effect",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/impact_effect",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_impact_effect",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/explosion_effect",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_explosion_effect",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/flame_effect",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_flame_effect",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/water_effect",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_water_effect",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/source_palette_select",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_source_palette_select",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/source_font_draw",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_source_font_draw",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/map_card_draw",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_map_card_draw",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/title_draw",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_title_draw",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/credits_draw",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_credits_draw",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4,5: presentation/results_draw",
+      "file": "runtime/src/presentation.c",
+      "header": "runtime/include/port/presentation.h",
+      "function": "port_presentation_results_draw",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "presentation"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/source_bind",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_source_bind",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/decode_validate",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_decode_validate",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/event_emit",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_event_emit",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/event_deduplicate",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_event_deduplicate",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/listener_update",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_listener_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/shared_pan",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_shared_pan",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/priority_select",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_priority_select",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/mix",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_mix",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/decode",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/refill",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_refill",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/loop_start",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_loop_start",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/loop_update",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_loop_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/loop_stop",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_loop_stop",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/pitch_update",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_pitch_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/gain_update",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_gain_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/cancel",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_cancel",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/pause",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_pause",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/resume",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_resume",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/restart",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_restart",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/underrun_record",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_underrun_record",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/clip_record",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_clip_record",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/music_transition",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_music_transition",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 5,7: audio/ambience_update",
+      "file": "runtime/src/audio.c",
+      "header": "runtime/include/port/audio.h",
+      "function": "port_audio_ambience_update",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "audio"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/title_enter",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_title_enter",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/main_enter",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_main_enter",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/lobby_enter",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_lobby_enter",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/lobby_join",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_lobby_join",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/lobby_leave",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_lobby_leave",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/lobby_ready",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_lobby_ready",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/lobby_slot_set",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_lobby_slot_set",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/lobby_map_set",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_lobby_map_set",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/lobby_start",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_lobby_start",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/profile_edit",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_profile_edit",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/profile_color",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_profile_color",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/profile_save",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_profile_save",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/controls_bind",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_controls_bind",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/controls_sensitivity",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_controls_sensitivity",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/controls_invert",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_controls_invert",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/controls_assist",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_controls_assist",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/controls_slowdown",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_controls_slowdown",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/controls_auto_vertical",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_controls_auto_vertical",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/pad_prompt_update",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_pad_prompt_update",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/start_gesture",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_start_gesture",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/radial_open",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_radial_open",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/radial_snapshot",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_radial_snapshot",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/radial_select",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_radial_select",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/radial_release",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_radial_release",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/radial_full_mode",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_radial_full_mode",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/six_button_shortcut",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_six_button_shortcut",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/settings_performance",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_settings_performance",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/settings_sandbox",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_settings_sandbox",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/settings_vehicles",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_settings_vehicles",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/settings_score",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_settings_score",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/settings_skill",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_settings_skill",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/settings_suicide",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_settings_suicide",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/settings_ladders",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_settings_ladders",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/settings_pistol",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_settings_pistol",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/settings_start_weapons",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_settings_start_weapons",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/pause_enter",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_pause_enter",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/pause_resume",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_pause_resume",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/pause_restart",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_pause_restart",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/pause_quit",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_pause_quit",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/save_encode",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_save_encode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/save_decode",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_save_decode",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/save_commit",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_save_commit",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,4: frontend/save_recover",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_save_recover",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/initialize",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_initialize",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/view_build",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_view_build",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/view_projection",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_view_projection",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/view_visibility",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_view_visibility",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/view_clip",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_view_clip",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/view_first_person",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_view_first_person",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/view_hud",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_view_hud",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/cells_union",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_cells_union",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/portal_cull",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_portal_cull",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/lod_select",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_lod_select",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/palette_bind",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_palette_bind",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/lighting_apply",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_lighting_apply",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/material_shade",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_material_shade",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/triangle_transform",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_triangle_transform",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/triangle_clip",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_triangle_clip",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/triangle_flat",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_triangle_flat",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/triangle_textured",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_triangle_textured",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/triangle_gouraud",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_triangle_gouraud",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/direct15_path",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_direct15_path",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/sprite_mask",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_sprite_mask",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/sprite_scale",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_sprite_scale",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/sprite_depth",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_sprite_depth",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/near_plane",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_near_plane",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/depth_test",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_depth_test",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/transparency_resolve",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_transparency_resolve",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/jobs_build",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_jobs_build",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/jobs_publish",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_jobs_publish",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/jobs_acquire",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_jobs_acquire",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/jobs_complete",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_jobs_complete",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/frame_join",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_frame_join",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/frame_present",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_frame_present",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/cache_lookup",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_cache_lookup",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/cache_reserve",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_cache_reserve",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/cache_pin",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_cache_pin",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/cache_unpin",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_cache_unpin",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/cache_evict",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_cache_evict",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/cache_publish",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_cache_publish",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,5,6,8: renderer/bank_prefetch",
+      "file": "runtime/src/renderer.c",
+      "header": "runtime/include/port/renderer.h",
+      "function": "port_renderer_bank_prefetch",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "renderer"
+    },
+    {
+      "requirement": "Caller-supplied complete-frame samples; per-view/profile windowed statistics; no timing source or game acceptance",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_frame_begin",
+      "status": "IMPLEMENTED_MEASUREMENT_STATE",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "Caller-supplied complete-frame samples; per-view/profile windowed statistics; no timing source or game acceptance",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_frame_end",
+      "status": "IMPLEMENTED_MEASUREMENT_STATE",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,8,10: metrics/cpu_busy",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_cpu_busy",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,8,10: metrics/cpu_wait",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_cpu_wait",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,8,10: metrics/input_age",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_input_age",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,8,10: metrics/input_latency",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_input_latency",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,8,10: metrics/audio_deadline",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_audio_deadline",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,8,10: metrics/stream_miss",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_stream_miss",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,8,10: metrics/memory_high_water",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_memory_high_water",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,8,10: metrics/stack_high_water",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_stack_high_water",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,8,10: metrics/primitive_count",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_primitive_count",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,8,10: metrics/object_count",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_object_count",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "Caller-supplied complete-frame samples; per-view/profile windowed statistics; no timing source or game acceptance",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_percentile_report",
+      "status": "IMPLEMENTED_MEASUREMENT_STATE",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "Caller-supplied complete-frame samples; per-view/profile windowed statistics; no timing source or game acceptance",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_cadence_report",
+      "status": "IMPLEMENTED_MEASUREMENT_STATE",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "Caller-supplied complete-frame samples; per-view/profile windowed statistics; no timing source or game acceptance",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_budget_compare",
+      "status": "IMPLEMENTED_MEASUREMENT_STATE",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,8,10: metrics/stress_route",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_stress_route",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "PORT-PLAN sections 6,8,10: metrics/record_candidate",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_record_candidate",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "metrics"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,4,5: fixed registry or configuration validation only",
+      "file": "runtime/src/registry.c",
+      "header": "runtime/include/port/registry.h",
+      "function": "port_map_get",
+      "status": "IMPLEMENTED_PURE",
+      "domain": "registry"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,4,5: fixed registry or configuration validation only",
+      "file": "runtime/src/registry.c",
+      "header": "runtime/include/port/registry.h",
+      "function": "port_weapon_get",
+      "status": "IMPLEMENTED_PURE",
+      "domain": "registry"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,4,5: fixed registry or configuration validation only",
+      "file": "runtime/src/registry.c",
+      "header": "runtime/include/port/registry.h",
+      "function": "port_vehicle_get",
+      "status": "IMPLEMENTED_PURE",
+      "domain": "registry"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,4,5: fixed registry or configuration validation only",
+      "file": "runtime/src/registry.c",
+      "header": "runtime/include/port/registry.h",
+      "function": "port_grenade_get",
+      "status": "IMPLEMENTED_PURE",
+      "domain": "registry"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,4,5: fixed registry or configuration validation only",
+      "file": "runtime/src/registry.c",
+      "header": "runtime/include/port/registry.h",
+      "function": "port_roster_validate",
+      "status": "IMPLEMENTED_PURE",
+      "domain": "registry"
+    },
+    {
+      "requirement": "PORT-PLAN sections 1,3,4,5: fixed registry or configuration validation only",
+      "file": "runtime/src/registry.c",
+      "header": "runtime/include/port/registry.h",
+      "function": "port_config_validate",
+      "status": "IMPLEMENTED_PURE",
+      "domain": "registry"
+    },
+    {
+      "requirement": "I0 explicit owned input revisions identities and tools",
+      "file": "installer/core.py",
+      "function": "preflight",
+      "status": "IMPLEMENTED_HEADER_ONLY",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I0 source/output/sibling overlap and reparse escape",
+      "file": "installer/core.py",
+      "function": "validate_containment",
+      "status": "IMPLEMENTED_CONTAINMENT",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I1 absolute/traversal/reserved/case-collision names",
+      "file": "installer/core.py",
+      "function": "validate_archive_names",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I1 offsets counts truncation integer overflow and expansion limits",
+      "file": "installer/core.py",
+      "function": "validate_parser_bounds",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I0 pinned executable definitions compiler codec identities",
+      "file": "installer/core.py",
+      "function": "lock_tools",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I0 immutable source size SHA and original identity",
+      "file": "installer/core.py",
+      "function": "hash_inputs",
+      "status": "IMPLEMENTED_INPUT_HASH",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I0 detect source mutation before/after consumption",
+      "file": "installer/core.py",
+      "function": "snapshot_inputs",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I1 original disc to cache lineage",
+      "file": "installer/core.py",
+      "function": "extract_disc",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I1 revision-aware cache reader",
+      "file": "installer/core.py",
+      "function": "extract_cache",
+      "status": "IMPLEMENTED_INDEX_ONLY",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I2 PC v7 shared resources to explicitly named intermediate",
+      "file": "installer/core.py",
+      "function": "normalize_pc",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I3 raw models joints all LOD dependency retention",
+      "file": "installer/core.py",
+      "function": "canonical_models",
+      "status": "IMPLEMENTED_SOURCE_MESHES",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I3 source timing axis scale and animation events",
+      "file": "installer/core.py",
+      "function": "canonical_animation",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I3 source alpha chroma light and edition",
+      "file": "installer/core.py",
+      "function": "canonical_materials",
+      "status": "PARTIAL_SOURCE_MATERIALS",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I3 original decode binding and explicit source absences",
+      "file": "installer/core.py",
+      "function": "canonical_audio",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I3 full regions materials portals collision and objective metadata",
+      "file": "installer/core.py",
+      "function": "canonical_world",
+      "status": "PARTIAL_WORLD_RECORDS",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I4 deterministic source color mask quantization",
+      "file": "installer/core.py",
+      "function": "bake_palette",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I4 character armor weapon state shield camouflage sprites",
+      "file": "installer/core.py",
+      "function": "bake_players",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I4 ten weapons source animations HUD and ammo states",
+      "file": "installer/core.py",
+      "function": "bake_first_person",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I4 all variants near bank pitch roll turret tyre occupants no mesh fallback",
+      "file": "installer/core.py",
+      "function": "bake_vehicle_sprites",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I4 source-supported pose scale pivot and occlusion coverage",
+      "file": "installer/core.py",
+      "function": "validate_sprite_coverage",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I4 source lobby font HUD map cards title results",
+      "file": "installer/core.py",
+      "function": "bake_ui",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I5 full19 BSP visibility collision navigation spawns interactions",
+      "file": "installer/core.py",
+      "function": "bake_world",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I5 source weapon projectile grenade melee vehicle definitions",
+      "file": "installer/core.py",
+      "function": "bake_sandbox",
+      "status": "PARTIAL_SOURCE_RULES",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I6 source samples event loops pitch gain cancellation PWM banks",
+      "file": "installer/core.py",
+      "function": "cook_audio",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I6 deferred physical PCM CDDA separate CUE timing hashes",
+      "file": "installer/core.py",
+      "function": "cook_physical_cd",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I7 fixed endian alignment bounded arithmetic bank residency",
+      "file": "installer/core.py",
+      "function": "pack_banks",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I7 pinned code dependency linker flags private candidate",
+      "file": "installer/core.py",
+      "function": "link_candidate",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I8 output upstream SHA and final candidate verification",
+      "file": "installer/core.py",
+      "function": "verify_outputs",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I8 reject incomplete tampered stale completion stamps",
+      "file": "installer/core.py",
+      "function": "cache_lookup",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I8 validate then atomic publish with disk failure safety",
+      "file": "installer/core.py",
+      "function": "cache_atomic_commit",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I8 clean clean incremental canonical and final byte equality",
+      "file": "installer/core.py",
+      "function": "verify_parity",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I8 external machine-local provenance and exclusions",
+      "file": "installer/core.py",
+      "function": "write_private_receipt",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I8 cancellation process cleanup no valid stamp",
+      "file": "installer/core.py",
+      "function": "cancel_children",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "P11 no media secrets identities history bypass publication hold",
+      "file": "installer/core.py",
+      "function": "export_source_review",
+      "status": "NOT_IMPLEMENTED",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I0 shape and map selection only",
+      "file": "installer/core.py",
+      "function": "validate_plan",
+      "status": "IMPLEMENTED_PURE",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I8 stable canonical JSON content key helper only",
+      "file": "installer/core.py",
+      "function": "dag_key",
+      "status": "IMPLEMENTED_PURE",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I8 cancellation signal only",
+      "file": "installer/core.py",
+      "function": "Cancellation.cancel",
+      "status": "IMPLEMENTED_PURE",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I8 cancellation observation only",
+      "file": "installer/core.py",
+      "function": "Cancellation.is_cancelled",
+      "status": "IMPLEMENTED_PURE",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I0-I8 fail-closed orchestration",
+      "file": "installer/core.py",
+      "function": "run_pipeline",
+      "status": "IMPLEMENTED_SCAFFOLD",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I0-I8 GUI scaffold; conversion unsupported",
+      "file": "installer/gui.py",
+      "function": "launch",
+      "status": "IMPLEMENTED_INPUT_GUI",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I0-I8 CLI scaffold; conversion unsupported",
+      "file": "installer/__main__.py",
+      "function": "main",
+      "status": "IMPLEMENTED_INPUT_CLI",
+      "domain": "installer"
+    },
+    {
+      "requirement": "I0 read-only supported folder header inspection and immutable input hashing; not conversion",
+      "file": "installer/core.py",
+      "function": "inspect_owned_inputs",
+      "status": "IMPLEMENTED_INPUT_INSPECTION",
+      "domain": "installer"
+    },
+    {
+      "requirement": "CE local lobby and input logical state; hardware/rendering unqualified",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_initialize",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "CE local lobby and input logical state; hardware/rendering unqualified",
+      "file": "runtime/src/frontend.c",
+      "header": "runtime/include/port/frontend.h",
+      "function": "port_frontend_lobby_validate",
+      "status": "IMPLEMENTED_LOGICAL_STATE",
+      "domain": "frontend"
+    },
+    {
+      "requirement": "Initialize caller-owned bounded measurement windows; explicit reset",
+      "file": "runtime/src/metrics.c",
+      "header": "runtime/include/port/metrics.h",
+      "function": "port_metrics_init",
+      "status": "IMPLEMENTED_MEASUREMENT_STATE",
+      "domain": "metrics"
+    }
+  ]
+}

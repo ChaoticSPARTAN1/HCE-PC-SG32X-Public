@@ -1,0 +1,222 @@
+{
+  "schema": 1,
+  "scope": "Owning-project authored code copied from immutable candidate snapshots; no external code or media transfer",
+  "copies": [
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "runtime/raster/raster.c",
+      "source_sha256": "4009c287ac7c1a17bc394e8b04fad47426f8aa316aab668793bebd9ecc8b3168",
+      "destination": "diagnostic-walk/baseline/raster.c",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "4009c287ac7c1a17bc394e8b04fad47426f8aa316aab668793bebd9ecc8b3168"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "runtime/raster/raster.h",
+      "source_sha256": "6e55d775e0444c9160e803b61ad93428cab32fba73767036d6abe55ee88f2b5e",
+      "destination": "diagnostic-walk/baseline/raster.h",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "6e55d775e0444c9160e803b61ad93428cab32fba73767036d6abe55ee88f2b5e"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "runtime/view/view.c",
+      "source_sha256": "e92184f3e7ecdb159a28da80b6f279c2b402846bd320ea91e52fe0151c5c87bb",
+      "destination": "diagnostic-walk/baseline/view.c",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "e92184f3e7ecdb159a28da80b6f279c2b402846bd320ea91e52fe0151c5c87bb"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "runtime/view/view.h",
+      "source_sha256": "e1212a6a65c2e5db76080a32c354a1b2140908af11a98f3998fd9d244e1d8ac2",
+      "destination": "diagnostic-walk/baseline/view.h",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "e1212a6a65c2e5db76080a32c354a1b2140908af11a98f3998fd9d244e1d8ac2"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "runtime/culling/culling.c",
+      "source_sha256": "12614fb8a2f5af4df91a1f1d637ea05e94014485b358354d6f8ab3954a29f564",
+      "destination": "diagnostic-walk/baseline/culling.c",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "12614fb8a2f5af4df91a1f1d637ea05e94014485b358354d6f8ab3954a29f564"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "runtime/culling/culling.h",
+      "source_sha256": "7e046ff9fe02e6356de33f4a97f31fb339195c646ab9870ff1aa7907e2a16d03",
+      "destination": "diagnostic-walk/baseline/culling.h",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "7e046ff9fe02e6356de33f4a97f31fb339195c646ab9870ff1aa7907e2a16d03"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "diagnostic-world-bvh/scene.c",
+      "source_sha256": "52df67bda774c27721014aa4ee6d6ce0c14890b7811f5b0dccb6f2ecc293df1d",
+      "destination": "diagnostic-walk/baseline/scene.c",
+      "modifications": "Add explicit immutable ViewCamera snapshot render parameter and validated source-camera accessor; preserve source topology/attributes/render algorithms",
+      "destination_sha256": "b78b35348074b03b3790e2eef7a8ec451fec6f9cb1579cc545dbe3fe6a539c0a"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "diagnostic-world-bvh/scene.h",
+      "source_sha256": "cf442ac514f0b1230f75f3f67a0be461d41783d664372cc9fbdc62b3e0d24e07",
+      "destination": "diagnostic-walk/baseline/scene.h",
+      "modifications": "Add explicit immutable ViewCamera snapshot render parameter and validated source-camera accessor; preserve source topology/attributes/render algorithms",
+      "destination_sha256": "cf1a89f5aee9e29fbc604a8414f932ec378bf07b8e623db713cf5d7ed44f33f3"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "diagnostic-world-bvh/bvh.c",
+      "source_sha256": "6d723cb7ef828d2191b14d2059160e0ee4fd0180fd224445d73862a07a4cc928",
+      "destination": "diagnostic-walk/baseline/bvh.c",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "6d723cb7ef828d2191b14d2059160e0ee4fd0180fd224445d73862a07a4cc928"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "diagnostic-world-bvh/bvh.h",
+      "source_sha256": "6c6d9edbd00f336d00cc7c2790b1af9549a80fa90d44edeec1a99ad188769a22",
+      "destination": "diagnostic-walk/baseline/bvh.h",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "6c6d9edbd00f336d00cc7c2790b1af9549a80fa90d44edeec1a99ad188769a22"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "diagnostic-world-bvh/textures.c",
+      "source_sha256": "e1c43053f73f0511773739b22b9e6f3212318a155a6161f7ddf8fb7f7b816de9",
+      "destination": "diagnostic-walk/baseline/textures.c",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "e1c43053f73f0511773739b22b9e6f3212318a155a6161f7ddf8fb7f7b816de9"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "diagnostic-world-bvh/textures.h",
+      "source_sha256": "5d1ebf88b2b607fbba1c1c90be204803d8f2889c4cc0b45d634f39b055ca2a34",
+      "destination": "diagnostic-walk/baseline/textures.h",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "5d1ebf88b2b607fbba1c1c90be204803d8f2889c4cc0b45d634f39b055ca2a34"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "diagnostic-world-bvh/start.s",
+      "source_sha256": "3dce0de54a1dfe435d7d0f2717168ffd0f6bed28b9a55bf1b4336a7c854c7858",
+      "destination": "diagnostic-walk/baseline/start.s",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "3dce0de54a1dfe435d7d0f2717168ffd0f6bed28b9a55bf1b4336a7c854c7858"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "diagnostic-world-bvh/sh2.ld",
+      "source_sha256": "fef6c3ed9c5fea0b42079eb0e1c92b768366ed247e86f1692466bbd2d76aff4d",
+      "destination": "diagnostic-walk/baseline/sh2.ld",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "fef6c3ed9c5fea0b42079eb0e1c92b768366ed247e86f1692466bbd2d76aff4d"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "diagnostic-raster/timer.c",
+      "source_sha256": "dc967a4c52eee289d217cdbb7e0d27605657cc185f1f64952a6ace9579c358bd",
+      "destination": "diagnostic-walk/baseline/timer.c",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "dc967a4c52eee289d217cdbb7e0d27605657cc185f1f64952a6ace9579c358bd"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "diagnostic-raster/timer.h",
+      "source_sha256": "6b2ec09965e106fe73eef59691cb7ab308d6ae07596830f9c190310061d90755",
+      "destination": "diagnostic-walk/baseline/timer.h",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "6b2ec09965e106fe73eef59691cb7ab308d6ae07596830f9c190310061d90755"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "diagnostic-raster/expand.c",
+      "source_sha256": "e45c8b8fb0713ffcaed5f2115c7cb43764fc3e4528d717d5b845e445b415592c",
+      "destination": "diagnostic-walk/baseline/expand.c",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "e45c8b8fb0713ffcaed5f2115c7cb43764fc3e4528d717d5b845e445b415592c"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "diagnostic-raster/expand.h",
+      "source_sha256": "f2daae64e189e875c4cc5747a9ee78e0d19f379cabb9a041bf18e567585697fe",
+      "destination": "diagnostic-walk/baseline/expand.h",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "f2daae64e189e875c4cc5747a9ee78e0d19f379cabb9a041bf18e567585697fe"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "diagnostic-raster/memory.c",
+      "source_sha256": "831daa77ee22ad9725e354bb61b8fd05d399984cd66824f222879535a6446140",
+      "destination": "diagnostic-walk/baseline/memory.c",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "831daa77ee22ad9725e354bb61b8fd05d399984cd66824f222879535a6446140"
+    },
+    {
+      "candidate": "006",
+      "candidate_sha256": "4aa88adfe825ad77bee867adb2f27e8d9f2837cb90bca69010336cd1bc6bb341",
+      "source": "runtime/input/input.c",
+      "source_sha256": "adefc4800ffd9fb1d5cee1f7d4aabccb15f41a2355ad4c143cace0bde0d10413",
+      "destination": "diagnostic-walk/baseline/input.c",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "adefc4800ffd9fb1d5cee1f7d4aabccb15f41a2355ad4c143cace0bde0d10413"
+    },
+    {
+      "candidate": "006",
+      "candidate_sha256": "4aa88adfe825ad77bee867adb2f27e8d9f2837cb90bca69010336cd1bc6bb341",
+      "source": "runtime/input/input.h",
+      "source_sha256": "c51dac72d9eae781efd8a2ee00a1d6b2fffc5e99cdf81719d0e5cbb15c39c001",
+      "destination": "diagnostic-walk/baseline/input.h",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "c51dac72d9eae781efd8a2ee00a1d6b2fffc5e99cdf81719d0e5cbb15c39c001"
+    },
+    {
+      "candidate": "006",
+      "candidate_sha256": "4aa88adfe825ad77bee867adb2f27e8d9f2837cb90bca69010336cd1bc6bb341",
+      "source": "runtime/input/pad_service.s",
+      "source_sha256": "e8d822ba87f003400e83a714cea930fb5c242718964c5a71ab793ecc819f7f29",
+      "destination": "diagnostic-walk/baseline/pad_service.s",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "e8d822ba87f003400e83a714cea930fb5c242718964c5a71ab793ecc819f7f29"
+    },
+    {
+      "candidate": "006",
+      "candidate_sha256": "4aa88adfe825ad77bee867adb2f27e8d9f2837cb90bca69010336cd1bc6bb341",
+      "source": "diagnostic-input/host.s",
+      "source_sha256": "0a26ef9a014bbb6d06c648a0a1c03dc64f1d3557286478b7e39b557cea7a915c",
+      "destination": "diagnostic-walk/baseline/host.s",
+      "modifications": "None at import; viewer changes recorded separately",
+      "destination_sha256": "0a26ef9a014bbb6d06c648a0a1c03dc64f1d3557286478b7e39b557cea7a915c"
+    },
+    {
+      "candidate": "008",
+      "candidate_sha256": "92d697f2d603a6a22946addc8cf80955e26cce0b73cd2c3ab8b5e845856fe6c9",
+      "source": "diagnostic-world-bvh/build.py",
+      "source_sha256": "c09613c06b9da31a40723c118f3754fc0ae041da37a9f3f8314bc52707a170bf",
+      "destination": "diagnostic-walk/build.py",
+      "destination_sha256": "9448fb0048f493fc2fb4c4010b1efe87f77ebc0a205e63bc85d08fef4dfcf9a9",
+      "modifications": "Build isolated frozen baseline plus flight/input viewer; separate 010 identity and source snapshots"
+    }
+  ]
+}

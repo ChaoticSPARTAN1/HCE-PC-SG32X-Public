@@ -1,0 +1,526 @@
+{
+  "schema": 1,
+  "upstream": "https://github.com/SnowyMouse/invader",
+  "revision": "696830ff80af227e84e7237c2ef26eb2301ed110",
+  "license": "GPL-3.0-only; accompanying LICENSE.md applies to this component",
+  "scope": "software tag-layout definitions, not retail game assets",
+  "modifications": "none; exact pinned canonical Git blob bytes",
+  "files": [
+    {
+      "file": "src/tag/hek/definition/actor.json",
+      "bytes": 21928,
+      "sha256": "f98f9a28d3023708a92e35d36f4892d6b28378171bdb269c0e8095ecf801dfb3",
+      "git_blob": "57ecab04de431547a57f4bade62e3a8704d07b04"
+    },
+    {
+      "file": "src/tag/hek/definition/actor_variant.json",
+      "bytes": 15092,
+      "sha256": "0b8ab59891a00addc5d14a94df16c0403a27fca2439a048a003adc5507761de7",
+      "git_blob": "00da3f5d9b8cbd0ef48256425fca6b6a09592b37"
+    },
+    {
+      "file": "src/tag/hek/definition/antenna.json",
+      "bytes": 2733,
+      "sha256": "cb5ed92c75871ac02def463a728fd5d40b4f037ab9cf9a2d5f6185d09eb18986",
+      "git_blob": "f01dea85e0c10a67851689cea1e8e8e451e91dc3"
+    },
+    {
+      "file": "src/tag/hek/definition/biped.json",
+      "bytes": 10045,
+      "sha256": "fe7f0dcf2719530826bad0c26687381691ad7185c6a55fe3a425d0764f198bed",
+      "git_blob": "cd9a5e5f342da4e245103f244e2f518184f12660"
+    },
+    {
+      "file": "src/tag/hek/definition/bitfield.json",
+      "bytes": 490,
+      "sha256": "7f559dfaee79886325300f7ebb21a16d87ac174418b3461377ac4c65dd970d2c",
+      "git_blob": "01f43d5344bc94c54f0ded07912ce3048fd50df1"
+    },
+    {
+      "file": "src/tag/hek/definition/bitmap.json",
+      "bytes": 17576,
+      "sha256": "96eeecf70d4a7249716795b74e9aa125c0941561b830d0398529699854ebb79b",
+      "git_blob": "d69c6f3ba964a085449508498cecbd8cfad039bb"
+    },
+    {
+      "file": "src/tag/hek/definition/camera_track.json",
+      "bytes": 1021,
+      "sha256": "e5ce664d1c3ea0d4ba3a8ac20cabd4670fcb6bdc4bb50108a4c564c86e969fc4",
+      "git_blob": "373f53acab06a1c0fc6e0c85e185ee72d9ceaa53"
+    },
+    {
+      "file": "src/tag/hek/definition/color_table.json",
+      "bytes": 682,
+      "sha256": "f30444a45c3d1764879332729cb39c30648afb43702c741f95a7ec3149b6afe4",
+      "git_blob": "e3ad94c5bd578b3f42af7a968d05f662a9b92cc2"
+    },
+    {
+      "file": "src/tag/hek/definition/continuous_damage_effect.json",
+      "bytes": 7284,
+      "sha256": "ba74af21f4a356f09592c891c550df23e67fe637420a716869b0e2f0b5a1c623",
+      "git_blob": "ca7733e4416e2861bdb4bddd1f8a2b0bb62bb0de"
+    },
+    {
+      "file": "src/tag/hek/definition/contrail.json",
+      "bytes": 8934,
+      "sha256": "8b2bdba3d9d8a81db95e682de72e7424559afddde1e9c56e99127e8229546ce9",
+      "git_blob": "d6f15c2d6872908c4b443267a739cf3b7b136287"
+    },
+    {
+      "file": "src/tag/hek/definition/damage_effect.json",
+      "bytes": 15172,
+      "sha256": "6dcd058f7970e0b6615f7374cbf84194f43c11cefa4cd36d6bf1b78bba3acbd1",
+      "git_blob": "0e439c72273dfee66841a63a4636f1b21629cfbe"
+    },
+    {
+      "file": "src/tag/hek/definition/decal.json",
+      "bytes": 4700,
+      "sha256": "86b27d5a60e1fca98acd44508c70b9b98c3c464f06de68e7a75b12c398a6e8d7",
+      "git_blob": "77d55543a1962c5bde67398265156e94e2e28a05"
+    },
+    {
+      "file": "src/tag/hek/definition/detail_object_collection.json",
+      "bytes": 3851,
+      "sha256": "68568a878e3879f63917979bbedd3b608a1cb4851def9d17820afc189b2099e5",
+      "git_blob": "65301cfd9815a1dfdbcffa0dc40989d3f4452aed"
+    },
+    {
+      "file": "src/tag/hek/definition/device.json",
+      "bytes": 5542,
+      "sha256": "15909d820326f9b94bfff04663e3927e4e67df651fd1cb4e92ef301510af56e6",
+      "git_blob": "007885c0ee18a973bc0ab46bf64cac550d8f6b2b"
+    },
+    {
+      "file": "src/tag/hek/definition/device_control.json",
+      "bytes": 1864,
+      "sha256": "0012903e33ce28094297080a57299a012dcb10de8c4f7c236313efc9bfcdd26f",
+      "git_blob": "b4871282f9d0fb42dfd8d75492ee7ddc7763866c"
+    },
+    {
+      "file": "src/tag/hek/definition/device_light_fixture.json",
+      "bytes": 385,
+      "sha256": "81ad73abb196e36c0de761969cc5da9c022ca81caf2130e17f6175a3c2b25f4c",
+      "git_blob": "29bce0496bcff5b8827c858aaf71e18ecace512b"
+    },
+    {
+      "file": "src/tag/hek/definition/device_machine.json",
+      "bytes": 1984,
+      "sha256": "4eda5538920d400a52afceaa3ac9494899c1ee7d0f551ca1b3ef1edd9d54940c",
+      "git_blob": "5e74541ba3f7cc6064fcf17751e7ce9e237abf06"
+    },
+    {
+      "file": "src/tag/hek/definition/dialogue.json",
+      "bytes": 35620,
+      "sha256": "e28f2fa0050abcf16a20dc22b703fcbac7ff77ec89de99b5574a5e667ae83128",
+      "git_blob": "574ba248e26cfbf008a4632444292005aa02dc0d"
+    },
+    {
+      "file": "src/tag/hek/definition/effect.json",
+      "bytes": 11612,
+      "sha256": "155da918036c642e168536ac5aafe76c6d022fe29f20c4ae179ceee1a7a80d85",
+      "git_blob": "d4cbb973730fccd9f85ce1bd11c5912c713960c4"
+    },
+    {
+      "file": "src/tag/hek/definition/enum.json",
+      "bytes": 3789,
+      "sha256": "d2beea7208a2045b187d2b26d3d5eca36c433af1830329296e7828b78ee7ded4",
+      "git_blob": "e56a57419c0922fb2d4fdb59735a7936480b0cb9"
+    },
+    {
+      "file": "src/tag/hek/definition/equipment.json",
+      "bytes": 1395,
+      "sha256": "ee34a4a013992ca14f58e8ff307f079dfd43c0168f2368ba0c9367d72f52b1aa",
+      "git_blob": "83b8784be17397397801996c289a3e6b27ed9b13"
+    },
+    {
+      "file": "src/tag/hek/definition/flag.json",
+      "bytes": 3306,
+      "sha256": "f8e830f7740c8986054198f7cb4597ac225c6e6b1aa86539b8a528ec534bab75",
+      "git_blob": "4490c5e75fb95f1ff06987435449a9f7c439893e"
+    },
+    {
+      "file": "src/tag/hek/definition/fog.json",
+      "bytes": 5397,
+      "sha256": "cd7f262a742fec813443a00ec3609194d6a508e3a7a73e901205470e2bd54f74",
+      "git_blob": "96d3da32a7d86d6c52c94f61b689da58dd2c8d8e"
+    },
+    {
+      "file": "src/tag/hek/definition/font.json",
+      "bytes": 4881,
+      "sha256": "2dadeabed3c8b3c7824dfddd0514ef86009bf34761ea6e9a41b396a784d28664",
+      "git_blob": "e94b88337a289b13bb666f9e4b10657875e77f9f"
+    },
+    {
+      "file": "src/tag/hek/definition/garbage.json",
+      "bytes": 360,
+      "sha256": "48cc07da5a4fa05a85825772fc9d84c1c6a3a8c2f35f797a90ee26667fd344a1",
+      "git_blob": "6032798d3ca0f40f6b028c320b418a9ae3cb36ba"
+    },
+    {
+      "file": "src/tag/hek/definition/gbxmodel.json",
+      "bytes": 6929,
+      "sha256": "5fb148fb8a75803fddcfc1889cd45b2537d8398216473a10a75771537f8a2a63",
+      "git_blob": "7f48e32b0a80e6b0f5c6187ebced6aa3219e9e49"
+    },
+    {
+      "file": "src/tag/hek/definition/globals.json",
+      "bytes": 47313,
+      "sha256": "d83fbd1a639ef04bd394910b66681e1800cf7256dfb35b038a4332119d1aa7a3",
+      "git_blob": "b0f204026f147406799cf969936e7b5a3c91a69e"
+    },
+    {
+      "file": "src/tag/hek/definition/glow.json",
+      "bytes": 7181,
+      "sha256": "c3fb59b0905c8e183568466522936d078fd4ca42852f35bf87a956ece65deb90",
+      "git_blob": "77c6ff1084146998b42b70caa8b4a6039bec38fb"
+    },
+    {
+      "file": "src/tag/hek/definition/grenade_hud_interface.json",
+      "bytes": 17618,
+      "sha256": "16c9e4234737dc25fc5cb36db60e5d50c2aa93fcf6ffd31a0e1859b35e40a3f9",
+      "git_blob": "17cc69fead8b61584cbfcdb6b4df79bde49014e2"
+    },
+    {
+      "file": "src/tag/hek/definition/hud_globals.json",
+      "bytes": 15986,
+      "sha256": "7b275811f7a88cd583560919d6b98d49521b9f3afbd84248b52aa73c2598dc88",
+      "git_blob": "48677a17b0836de1e0ab172c9dea9f55d5657690"
+    },
+    {
+      "file": "src/tag/hek/definition/hud_interface_types.json",
+      "bytes": 9051,
+      "sha256": "273d418a01c0ce5071ae321be83a723a92d57a9d7950c45d016b6adf00f5e623",
+      "git_blob": "25ed314cd8e6edf8eaa3f3a610246e0fd48ccde2"
+    },
+    {
+      "file": "src/tag/hek/definition/hud_message_text.json",
+      "bytes": 2264,
+      "sha256": "13ff8631d44937ba44065259daddb8b4f360c60a13a3303f5695b10bc283c786",
+      "git_blob": "775f1d36f0a5b2318b6d492ab8d240f6bc6e727a"
+    },
+    {
+      "file": "src/tag/hek/definition/hud_number.json",
+      "bytes": 1314,
+      "sha256": "d47523e298d99b68fc5563dfa95be5e02a581055a4361ddca658b15cbf984f87",
+      "git_blob": "88fe144b0baee1d1d78453e945c00726c6d1a8a0"
+    },
+    {
+      "file": "src/tag/hek/definition/input_device_defaults.json",
+      "bytes": 1035,
+      "sha256": "9846809f730ac1b4e7d6c3ccafcffdbf2d038ab7ba065599297a8ef7dc41e7b3",
+      "git_blob": "eac76d3254b68fda861f4ead8b41e8cf35725251"
+    },
+    {
+      "file": "src/tag/hek/definition/item.json",
+      "bytes": 3070,
+      "sha256": "e6116a0db00b2156a0bc4d66b24f778868d928adf95063e1bef353ea90da6012",
+      "git_blob": "9afb7e9da79a449fb7b4cbb306b66d6590df8a9d"
+    },
+    {
+      "file": "src/tag/hek/definition/item_collection.json",
+      "bytes": 1399,
+      "sha256": "0ea62455b9f48796115395373e72e1cdc80274ca8fdb0e506e3240dd484983a0",
+      "git_blob": "ce8c2e24be4402ae1d17a259aaf524a4f8b6a255"
+    },
+    {
+      "file": "src/tag/hek/definition/lens_flare.json",
+      "bytes": 7516,
+      "sha256": "7703b888f4b6a306af4dd6c3351c9f35b9c7c1cf24239f5aa2d5c5d688cfa558",
+      "git_blob": "6f4fee4f393cdbde497cf8fd6c15c3553f49c088"
+    },
+    {
+      "file": "src/tag/hek/definition/light.json",
+      "bytes": 5612,
+      "sha256": "39c739376a7d01802ade509cfecbdbb0186561eeab0af4165116208efc09bb06",
+      "git_blob": "5bfb13c21860a0f58173287486fe9db27d08eb71"
+    },
+    {
+      "file": "src/tag/hek/definition/light_volume.json",
+      "bytes": 4865,
+      "sha256": "d95e6430a59097aee53de518d13aa8625661c5e5e911cff2d2185717fce01b4f",
+      "git_blob": "29de9177cabb779f4b5739b404873ff5b203300c"
+    },
+    {
+      "file": "src/tag/hek/definition/lightning.json",
+      "bytes": 7286,
+      "sha256": "831d90abd08394eed73edf033c0c8e08ecaf79147ba9ced6065cac138860e127",
+      "git_blob": "2f63911857cd6105085d21ffa3039ee9c041d4ba"
+    },
+    {
+      "file": "src/tag/hek/definition/material_effects.json",
+      "bytes": 1462,
+      "sha256": "0281c0b097de88f0c376362207451915c82a9e8cbbb90187dcb4650d092806c8",
+      "git_blob": "021ca2ff45f698aa14997498719e2e30e9bb1db2"
+    },
+    {
+      "file": "src/tag/hek/definition/meter.json",
+      "bytes": 3503,
+      "sha256": "251c50223299a4a426252278cfb5e7dbcdb9c5398c66da0d8d36471a80c7eabc",
+      "git_blob": "fd2dbb9246b9e95617a014254ae8ca8710495c13"
+    },
+    {
+      "file": "src/tag/hek/definition/model.json",
+      "bytes": 21998,
+      "sha256": "6a9007374e22b45f9c8d0013dba3eb37abf7a3e5dfefab5054a7222f0829f62c",
+      "git_blob": "6760b4f437daa6664d1a558195f2a0d715ac7e9b"
+    },
+    {
+      "file": "src/tag/hek/definition/model_animations.json",
+      "bytes": 25210,
+      "sha256": "ffd3f119d3c7e19f1ced1ee833042f5a9675c0ac5b86e53de49f4c95d71b7eb4",
+      "git_blob": "b113511b66355c5a2e73dece7f009b6fc1aebff1"
+    },
+    {
+      "file": "src/tag/hek/definition/model_collision_geometry.json",
+      "bytes": 19927,
+      "sha256": "75b366ce9d50fe58df9a1730f18ece4e8e8978c4605d71d8fe4d5d6e190552a1",
+      "git_blob": "9b080f186ef46e34df2441c05eb5bc3bbd1960b4"
+    },
+    {
+      "file": "src/tag/hek/definition/multiplayer_scenario_description.json",
+      "bytes": 1213,
+      "sha256": "01b34f91f40e5e651aec1254b3a9ea3452ffa581225b4c1ad9063735fb9c5045",
+      "git_blob": "6f46d6f795e870a44d4dc62c043c9949382da586"
+    },
+    {
+      "file": "src/tag/hek/definition/object.json",
+      "bytes": 14251,
+      "sha256": "f99b3e59d119bc9e976f107b800cfb1804ac5a27d1f461e6f6c2cb461683488d",
+      "git_blob": "4cfc16a90f6cea526ccb8159044f719bcf47b3b7"
+    },
+    {
+      "file": "src/tag/hek/definition/particle.json",
+      "bytes": 9025,
+      "sha256": "f548fcf0ceac1205e8ea13b84e8dd6d7be695af2e84117212d11e7521a8d21be",
+      "git_blob": "800ed7423417139a753cf35048f0e47f589c3762"
+    },
+    {
+      "file": "src/tag/hek/definition/particle_system.json",
+      "bytes": 13370,
+      "sha256": "e185a0cea4dc1e3f071710db69a193450a65d89c7ae4568d795eb39c28a57744",
+      "git_blob": "ac4771773c9c87a5adf5db22ba27bafd6d393609"
+    },
+    {
+      "file": "src/tag/hek/definition/physics.json",
+      "bytes": 7095,
+      "sha256": "4060d2a706757ff3de61844b83c2eab722327a3a658e542fdcc8db2892beccfb",
+      "git_blob": "7b3e3650569886029bac427890b65a1075fd555c"
+    },
+    {
+      "file": "src/tag/hek/definition/placeholder.json",
+      "bytes": 279,
+      "sha256": "28e3a594c3f2672ec1f3fcd5b21d429568b22a8da0336ff07e9a2554e58adbd4",
+      "git_blob": "b9e0dc63942c273b0318c3f714bc81925847a01f"
+    },
+    {
+      "file": "src/tag/hek/definition/point_physics.json",
+      "bytes": 1932,
+      "sha256": "eefb5ff8e442745a19aac6b7025ce3f1b6b7e0d9440d8aa0d67aff98177f7c5a",
+      "git_blob": "29eb58a6210940c74a8057cc74ca90c046753068"
+    },
+    {
+      "file": "src/tag/hek/definition/preferences_network_game.json",
+      "bytes": 1356,
+      "sha256": "3cb97fa60cdf37ac6001a174899db71fe7b02cd1af09a34a233c2a5a37f3ca48",
+      "git_blob": "17db6c6004dca3376ea3023a861ce10a66c538af"
+    },
+    {
+      "file": "src/tag/hek/definition/projectile.json",
+      "bytes": 9632,
+      "sha256": "855322f189d159e56b19169ae02d6845c4dd2bc5798920195df37f2618df8b0d",
+      "git_blob": "b00124344136479ac70dd9c8edeade7c577c215b"
+    },
+    {
+      "file": "src/tag/hek/definition/scenario.json",
+      "bytes": 104020,
+      "sha256": "919b5b45bea492dc7923e2837a9ec002356cf3e3c4a75b81865cb25b73ecced4",
+      "git_blob": "e2573ff259637c5de605b7bce12757648e2d37a3"
+    },
+    {
+      "file": "src/tag/hek/definition/scenario_structure_bsp.json",
+      "bytes": 46334,
+      "sha256": "128847fbe3c3590d4c9c328a5b92acb700864a2dfc0784cce6cb82b3ad1dbab0",
+      "git_blob": "cb737a1568c4e00d3842965254a333dca82c3a50"
+    },
+    {
+      "file": "src/tag/hek/definition/scenery.json",
+      "bytes": 271,
+      "sha256": "40481ae5bd081730dd8029738fade919f0b4f830fb71894be71285ef7a14d323",
+      "git_blob": "9bc367adffa2bf4050c7d3950e087ee8d2745a78"
+    },
+    {
+      "file": "src/tag/hek/definition/shader.json",
+      "bytes": 3777,
+      "sha256": "eb574abf8b134b6c70e16fadc555c697764a3d4a10284454ea321d52df861f01",
+      "git_blob": "6c3e0ed445002c6a668720c85fc054f76dfb666c"
+    },
+    {
+      "file": "src/tag/hek/definition/shader_environment.json",
+      "bytes": 12027,
+      "sha256": "fda6af4008fb7d01310264af573de41bf774084d907bb32cbbba289055d2f12f",
+      "git_blob": "4273d62d33683751b755b07b7e7a5b79046e44ca"
+    },
+    {
+      "file": "src/tag/hek/definition/shader_model.json",
+      "bytes": 9355,
+      "sha256": "dfa7e764d8fb77ce5ee4fb63e17e4972956b3c736012cf3c0fb92b88e81bd703",
+      "git_blob": "e6c02b6941c64428ca4361aa7f908a50251a0eab"
+    },
+    {
+      "file": "src/tag/hek/definition/shader_transparent_chicago.json",
+      "bytes": 6766,
+      "sha256": "678663af6ce155614b369cfc29fb5195ccf4b75c15104ef88e8e547b0ad0b077",
+      "git_blob": "a70669c87972bc2ef52de22877921e72efeee569"
+    },
+    {
+      "file": "src/tag/hek/definition/shader_transparent_chicago_extended.json",
+      "bytes": 3085,
+      "sha256": "7823da7301619426071d7b366b85d329bc752f3a350b823d3e7435c144ba4722",
+      "git_blob": "522afd24e9e25e30ad5ff142c1068de87edf57b8"
+    },
+    {
+      "file": "src/tag/hek/definition/shader_transparent_generic.json",
+      "bytes": 14386,
+      "sha256": "edeb2c0f7519c129a92899410632b9b0c564d3eeaa22dd876b4b843831926c1f",
+      "git_blob": "486c7efeac64f97d592cb0ccdda58b37309237a5"
+    },
+    {
+      "file": "src/tag/hek/definition/shader_transparent_glass.json",
+      "bytes": 5014,
+      "sha256": "eaefe6f3ca33e200d96d5dcbc67479642376ac6f3b8b5380a74c65be49b6b47f",
+      "git_blob": "c6b7e204753d751f67fc4c7f87fa8585ef899e66"
+    },
+    {
+      "file": "src/tag/hek/definition/shader_transparent_meter.json",
+      "bytes": 3045,
+      "sha256": "b31e08961c562eebb3025b216b67ac510404cd4f06a3fee39a899c18773cdc30",
+      "git_blob": "f34482aeb0246378d6a541611379e64bd407cd60"
+    },
+    {
+      "file": "src/tag/hek/definition/shader_transparent_plasma.json",
+      "bytes": 4342,
+      "sha256": "e5beb38eadbab594e4d870d56ffba031a15d2c67b6afeec0b8451d29191a2fe6",
+      "git_blob": "dfa8233d26b1f0fd3a76b7cf043ac0e37e8f8578"
+    },
+    {
+      "file": "src/tag/hek/definition/shader_transparent_water.json",
+      "bytes": 4986,
+      "sha256": "092da419ed84234a4b624e730bec08d09aeb6c9c8360e8b0afc8a39659021870",
+      "git_blob": "d1f36c6961fab57518d4e4e9ce2d2c9cb8f5b0c2"
+    },
+    {
+      "file": "src/tag/hek/definition/sky.json",
+      "bytes": 5603,
+      "sha256": "36a984e785cca226ec2943023abfc493eb3144fd62faba86ad767471f2414a2f",
+      "git_blob": "345655b3aabc939bd0fa8e498477d0f8122ca95f"
+    },
+    {
+      "file": "src/tag/hek/definition/sound.json",
+      "bytes": 15100,
+      "sha256": "a3a29309a3038e496cfb7774203e13679a9d07e050414471d34e7beb826a0df2",
+      "git_blob": "d67e08b01f9ce7eb66ded83244f44c86791b5793"
+    },
+    {
+      "file": "src/tag/hek/definition/sound_environment.json",
+      "bytes": 1943,
+      "sha256": "ad4a06255eb19d679f7163a1e849d59520b1dc3119abcf878053cc074fb1f45a",
+      "git_blob": "9457a7cc5e8606cda1a9534fba6785b571f04a92"
+    },
+    {
+      "file": "src/tag/hek/definition/sound_looping.json",
+      "bytes": 6046,
+      "sha256": "36ffeff1043743da3fef4a8ee47a6b3a81d806fad36004337d0da76b3640a51a",
+      "git_blob": "6bb4aec8c7840a74610073db8368a7a7486e3ebe"
+    },
+    {
+      "file": "src/tag/hek/definition/sound_scenery.json",
+      "bytes": 244,
+      "sha256": "43c853df9bef7fc171fdc8990e145ddf9ca10c3cedfd2cb935f244c2ca2e6ab4",
+      "git_blob": "f1158ff7d58ce3f785cabcc6a145cffda070d6cc"
+    },
+    {
+      "file": "src/tag/hek/definition/string_list.json",
+      "bytes": 658,
+      "sha256": "848d6c1e49f096082e9b0f16b3c5949ef151dc91bd498d74bff6d6555be7e10f",
+      "git_blob": "d6c1d20921f999f570c21dfdf33a3b4b1009a64c"
+    },
+    {
+      "file": "src/tag/hek/definition/tag_collection.json",
+      "bytes": 669,
+      "sha256": "2bdf2504717f2dbdb10ed09e1cdfb2effb96670f52822eff6d732e663e7616c1",
+      "git_blob": "7aa150f27d277b138088b0950dac052e29d6c438"
+    },
+    {
+      "file": "src/tag/hek/definition/ui_widget_definition.json",
+      "bytes": 23343,
+      "sha256": "bb38bb465c8dd1a959352bd178d75d042c4e07e324d143442c3381f6eb1de846",
+      "git_blob": "754cdaee954780d6785844ab79f1f44dc7d5f4f3"
+    },
+    {
+      "file": "src/tag/hek/definition/unicode_string_list.json",
+      "bytes": 688,
+      "sha256": "5a52818c443ba288d43558a524b54f3ce606f693b62eb2e15dfc4547ab35fc86",
+      "git_blob": "907efba2ca4cfa12b6dc99e5b64a2a3682674b3c"
+    },
+    {
+      "file": "src/tag/hek/definition/unit.json",
+      "bytes": 17947,
+      "sha256": "d6bc22b03bdc617a235d26033f35f7576bdcafadf9e32fab5c9499343bdc55e8",
+      "git_blob": "842fd6c7f4dbd002a0f546f4e7a5a8028215b137"
+    },
+    {
+      "file": "src/tag/hek/definition/unit_hud_interface.json",
+      "bytes": 43561,
+      "sha256": "c07ccda91bd00e2dbd01465eef7cebc2c3ce97612fd628663a0dda28f125706f",
+      "git_blob": "3d63585c1dd3c175cc2bf3887ed1c04c1ca780fe"
+    },
+    {
+      "file": "src/tag/hek/definition/vehicle.json",
+      "bytes": 7906,
+      "sha256": "83786c817d5d8e6001986e3f6b5e8bc09fe6c4692703f9b8cc4f89ec53ef1dd3",
+      "git_blob": "71c6535e2026b096611204f27248ebab0321c041"
+    },
+    {
+      "file": "src/tag/hek/definition/virtual_keyboard.json",
+      "bytes": 3656,
+      "sha256": "7eae07f0331ef5efe428918b024d1a4412e02bc1047ca24d990506ccce952849",
+      "git_blob": "43b8a2ec4175d789704f5957bcd46f7282c244e2"
+    },
+    {
+      "file": "src/tag/hek/definition/weapon.json",
+      "bytes": 31065,
+      "sha256": "7bd921c3340aaba0718227db53cd81605e170c7a7dd6c83f8bb216db0c9e3b55",
+      "git_blob": "8ebeca4d024cafeff3be9633e70955f1a9dfa7bd"
+    },
+    {
+      "file": "src/tag/hek/definition/weapon_hud_interface.json",
+      "bytes": 28952,
+      "sha256": "9aeb97fa97aa94e3c6cd996f1ecd118080ddecb23e5e6bf815667c2fc89a2c3e",
+      "git_blob": "f734b533b4aa13acaa6221fbf06b2ed38c38d889"
+    },
+    {
+      "file": "src/tag/hek/definition/weather_particle_system.json",
+      "bytes": 8841,
+      "sha256": "cb45bfcc6beaeb22ba4de3ede8261359ea979365be516d0c8493ee100d2c8cd3",
+      "git_blob": "cc9e005dc8e0799da93e734e552960c8c0a653df"
+    },
+    {
+      "file": "src/tag/hek/definition/wind.json",
+      "bytes": 816,
+      "sha256": "7f7458ff2922db159d7612ed1cb2162501de0b19eb5b6ce23dba9f1250ff069f",
+      "git_blob": "f5486349c45fcc7b2a9218ebb3fe4d69edae2032"
+    },
+    {
+      "file": "include/invader/hek/fourcc.hpp",
+      "bytes": 15164,
+      "sha256": "fcb535e45f09e380b65496ff7603ca033b41116acb4d69eb1fe6005309c18248",
+      "git_blob": "066afe0298396fe0aa461957e07f1589c4fe8514"
+    },
+    {
+      "file": "LICENSE.md",
+      "bytes": 2339,
+      "sha256": "3fa2a5e9eb0b3c9848b57d57ba7d11ccbda908cc865e68a3e705235219dd0373",
+      "git_blob": "a8d55aded105a363dbc880607f73b2bc50706635"
+    }
+  ]
+}

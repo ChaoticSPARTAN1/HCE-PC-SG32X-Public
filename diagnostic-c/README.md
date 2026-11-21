@@ -1,0 +1,23 @@
+# Native SH2 C diagnostic
+
+This separate milestone compiles the scaffold's C translation units for big-endian SH2 and executes its existing pure registry/roster/configuration helpers on the target CPU. It also checks that two representative unsupported platform/renderer functions return `PORT_NOT_IMPLEMENTED` without changing their result records. A small original C framebuffer program displays the conditional results, a binary counter and moving markers. It uses the same private owned startup input as the earlier assembler diagnostic.
+
+The target is freestanding C11. No libc, SH4 support library, SGDK runtime or game media is linked. GCC's matching SH2/big-endian libgcc supplies variable-shift helpers required by the unmodified registry and diagnostic. A tiny original `memcpy` supplies compiler-requested RAM copying. A successful link requires every symbol to resolve. The assembler startup masks interrupts, initializes the stack, purges/disables the cache, clears BSS, waits for the original 68000 bootstrap handoff and calls `diagnostic_main`. The slave parks. The two labeled regions are display tests, not game cameras. Input, PWM, world rendering, converters and full-game performance remain unimplemented/unmeasured.
+
+The native compiler and target libgcc are built from the official GCC 15.2.0 source archive, SHA-256 `438fd996826b0c82485a29da03a72d71d6e3541a83ec702df4271f6fe025d24e`, using the existing MinGW host environment. Its essential target settings are `--target=sh-elf --with-cpu=m2 --with-endian=big --with-multilib-list=m2 --disable-multilib --enable-languages=c --without-headers`. The source and output remain in ignored `tools-local/sh2-c/`. The existing DreamSDK binutils support SH2 and are reused; the DreamSDK SH4-only GCC is not used. Host GCC 16.2 requires explicit `-std=gnu++14` while building GCC 15's compiler tools; the initial default-C++20 attempt failed in libcody and was retained in the private build log. No upstream source patch is needed for that adjustment. The first target link deliberately failed on unresolved SH2 shift/copy helpers; the matching libgcc and original RAM-copy implementation close those ABI dependencies without borrowing SH4 code.
+
+The checked native compiler/executable hashes are recorded in `toolchain-lock.json`; the source/configure/build logs, native runtime dependency hashes and executable paths remain private. The compiler build temporarily uses a checked unused drive alias to avoid whitespace in build paths. It changes no system feature or global installation. The alias is removed once all build processes have closed, and the installed compiler is then verified from its real project path.
+
+From the owning root, use fresh output directories:
+
+```powershell
+python -B diagnostic-c/build.py --compiler-root tools-local/sh2-c/install --sh-tools tools-local/sh-elf/bin --md-tools tools-local/sgdk/bin --bootstrap assets-local/32x-startup.bin --bootstrap-sha256 1560453ebb511bfbec67be147c0c067f926c4012659bf8bf65d9478ae2ac7103 --output build/candidate003
+
+python -B diagnostic/capture.py --core tools-local/picodrive/picodrive_libretro.dll --rom build/candidate003/32x-native-c-diagnostic.32x --output captures/candidate003/ntsc-pad3 --frames 600
+```
+
+The builder refuses a directory with a finalized candidate receipt. It snapshots authored/runtime inputs, compiles the snapshot, checks for source mutation and records source/tool/input/output hashes. The captured PNGs come from the unmodified emulator's actual software-video callbacks, not a host drawing of the expected display. Binary counters are decoded from the actual pixels using the same positions as the earlier proof.
+
+A separate fresh build with `--force-test-failure` is a diagnostic negative control: the C display must visibly select its red failure background and failure labels. This does not alter or claim implementation of any runtime function. Candidate and capture receipts must distinguish that control from a normal candidate.
+
+The existing six pure runtime functions retain their existing manifest status; unsupported functions remain unsupported. This milestone does not grant any additional game-function status or physical hardware pass. The emulator uses its built-in BIOS replacement; the physical BIOS/startup path and console execution require separate hardware testing. See [source notices](SOURCE-NOTICES.md) for the private startup and compiler/runtime license boundaries. The compiler itself remains a separate GPL tool; the linked libgcc helpers carry GCC's Runtime Library Exception. Upstream source, licenses and transfer receipts are preserved privately, without a new blanket license for the project.

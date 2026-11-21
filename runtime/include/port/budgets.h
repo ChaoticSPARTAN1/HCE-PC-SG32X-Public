@@ -1,0 +1,22 @@
+#ifndef PORT_BUDGETS_H
+#define PORT_BUDGETS_H
+#include "types.h"
+enum { PORT_MAIN_RAM_BYTES=256*1024, PORT_FRAMEBUFFER_BYTES=128*1024,
+ PORT_FRAMEBUFFER_COUNT=2, PORT_SH2_CACHE_BYTES=4*1024,
+ PORT_BUDGET_CODE=80*1024, PORT_BUDGET_SIMULATION=32*1024,
+ PORT_BUDGET_GEOMETRY=40*1024, PORT_BUDGET_TEXTURE=32*1024,
+ PORT_BUDGET_SPRITE_DEPTH=16*1024, PORT_BUDGET_AUDIO=16*1024,
+ PORT_BUDGET_QUEUES=8*1024, PORT_BUDGET_STACKS=16*1024,
+ PORT_BUDGET_RESERVE=16*1024,
+ PORT_FRAME_TARGET_FAST_US=33333, PORT_FRAME_TARGET_SLOW_US=66666 };
+_Static_assert(PORT_BUDGET_CODE+PORT_BUDGET_SIMULATION+PORT_BUDGET_GEOMETRY+
+ PORT_BUDGET_TEXTURE+PORT_BUDGET_SPRITE_DEPTH+PORT_BUDGET_AUDIO+
+ PORT_BUDGET_QUEUES+PORT_BUDGET_STACKS+PORT_BUDGET_RESERVE==PORT_MAIN_RAM_BYTES,
+ "Reservation ledger must balance; this does not prove linker fit");
+_Static_assert(sizeof(PortContext)<=PORT_BUDGET_SIMULATION,
+ "Contract context exceeds provisional simulation reservation");
+_Static_assert(PORT_ACTOR_CAPACITY==4 && PORT_HUMAN_CAPACITY==2,"Roster scope");
+/* Framebuffers are separate video banks, never extra simulation RAM.
+   320*224*2 = 143360 bytes for a full depth buffer: no such allocation is made.
+   33.33-66.67 ms (15-30 FPS), including simulation/audio, are targets only. */
+#endif

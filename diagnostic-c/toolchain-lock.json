@@ -1,0 +1,41 @@
+{
+  "gcc_version": "15.2.0",
+  "gcc_source_url": "https://ftp.gnu.org/gnu/gcc/gcc-15.2.0/gcc-15.2.0.tar.xz",
+  "gcc_source_sha256": "438fd996826b0c82485a29da03a72d71d6e3541a83ec702df4271f6fe025d24e",
+  "target": "sh-elf",
+  "cpu": "m2",
+  "endianness": "big",
+  "multilibs": [
+    "m2"
+  ],
+  "runtime_libraries_built": true,
+  "compiler_files": {
+    "bin/libgcc_s_seh-1.dll": "6c6d3c746aa89b3a2f9f315923d58e92c2c294199d08dec78079ec4324022120",
+    "bin/libgmp-10.dll": "37248cda33845e7c5c35a574e57da762dd0a8268f0270d179f30a33746809681",
+    "bin/libiconv-2.dll": "7a282a854e01be726c6cccfe46f548c716aa45b3014818468253aaa4efbcd067",
+    "bin/libmpc-3.dll": "3a1d4c692c7a2af929ae043a2c88903304b84917bd84ca46bf75bb5389b11be8",
+    "bin/libmpfr-6.dll": "ed5f7bdf777f0f6af00ba193ce4b04e12efa787245a946a631db736e49c0bb1a",
+    "bin/libwinpthread-1.dll": "72bf8802de3a99d28f0bc2db9a11f281a9f9f3fa83dab2bc67e69fac3bd3d9c0",
+    "bin/libzstd.dll": "b95c223a9548a9ecf51377c962e0bc8f0c51eb0c6f67a296dbc885996f0dd40d",
+    "bin/sh-elf-gcc.exe": "a48690623b12e921909d7a06ba0e9b37c4da3956bbe0d136255f27fd2283d3ae",
+    "bin/sh-elf-nm.exe": "a953d75c83ddeff16aa41a68895f8107f42072ba6de930ca5e151bcf06e6cb9c",
+    "bin/zlib1.dll": "93e9243a44c29200eeacaf9658efe2558581770e4b11ca4b500e18e424a6e3b5",
+    "lib/gcc/sh-elf/15.2.0/include/limits.h": "2881c257cee57a7b763404b42aafc2acc824a574359019d609382679afdae740",
+    "lib/gcc/sh-elf/15.2.0/include/stddef.h": "472a84e536689fc48e861b2415b229742e133d09bbf1c8fd8e0fe89ab5712f04",
+    "lib/gcc/sh-elf/15.2.0/include/stdint-gcc.h": "3293e221caf804316d3305d3512f09e51916a4a6da2c21d0fa0d176ca8fc4b67",
+    "lib/gcc/sh-elf/15.2.0/include/stdint.h": "64ab730bb09eba38f01a62174fb8371ef281778ac33f141a6fa4217a9b39466a",
+    "lib/gcc/sh-elf/15.2.0/include/syslimits.h": "9409a59233daef9339a757c58b3dd1cee980a65f1ef2590040fe5e106222a4bc",
+    "libexec/gcc/sh-elf/15.2.0/cc1.exe": "37afeba328d3fed2b73a87a61c2eb6eb989e9d8b6e39c85571fa0eec7015cb72",
+    "libexec/gcc/sh-elf/15.2.0/libgcc_s_seh-1.dll": "6c6d3c746aa89b3a2f9f315923d58e92c2c294199d08dec78079ec4324022120",
+    "libexec/gcc/sh-elf/15.2.0/libgmp-10.dll": "37248cda33845e7c5c35a574e57da762dd0a8268f0270d179f30a33746809681",
+    "libexec/gcc/sh-elf/15.2.0/libiconv-2.dll": "7a282a854e01be726c6cccfe46f548c716aa45b3014818468253aaa4efbcd067",
+    "libexec/gcc/sh-elf/15.2.0/libmpc-3.dll": "3a1d4c692c7a2af929ae043a2c88903304b84917bd84ca46bf75bb5389b11be8",
+    "libexec/gcc/sh-elf/15.2.0/libmpfr-6.dll": "ed5f7bdf777f0f6af00ba193ce4b04e12efa787245a946a631db736e49c0bb1a",
+    "libexec/gcc/sh-elf/15.2.0/libwinpthread-1.dll": "72bf8802de3a99d28f0bc2db9a11f281a9f9f3fa83dab2bc67e69fac3bd3d9c0",
+    "libexec/gcc/sh-elf/15.2.0/libzstd.dll": "b95c223a9548a9ecf51377c962e0bc8f0c51eb0c6f67a296dbc885996f0dd40d",
+    "libexec/gcc/sh-elf/15.2.0/zlib1.dll": "93e9243a44c29200eeacaf9658efe2558581770e4b11ca4b500e18e424a6e3b5",
+    "sh-elf/bin/as.exe": "e464f2ec934d16d11b0d76b7de5ae7594ffda4e4ba7767e1bc5daceb28cbd450",
+    "sh-elf/bin/ld.exe": "15ed5d6b70b0f3efb7f60d739e2145b5d4a4532d995016961b0667cb61be6ab3",
+    "lib/gcc/sh-elf/15.2.0/libgcc.a": "e6d18ac99c2b82cd25fbddf0a3a77e877ca3f741565d3ccf2cad2bbf3b910bd3"
+  }
+}

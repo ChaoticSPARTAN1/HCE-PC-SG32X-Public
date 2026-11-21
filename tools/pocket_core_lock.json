@@ -1,0 +1,46 @@
+{
+  "core_version": "0.4.3-c4",
+  "upstream_base": "bf1ca098209696c79fecf7339e2c239e45f1619f",
+  "hardware_submodule": "b438679e897eecca6926fff22083d6f86a8265a3",
+  "packaged_source": "core/build/sdcard",
+  "fit_report": {
+    "path": "build/release-c1/ap_core.fit.summary",
+    "sha256": "9ed89e16464546d472cdb528f73ba6a6b3360456925dedcd0d2be8c4644360a0"
+  },
+  "fitter_seed": 3,
+  "build_bitstream": "build/seed3/output/bitstream.rbf_r",
+  "build_sources": {
+    "build/seed3/src/fpga/ap_core.qsf": "ec1cea54f7317c5cf1373c5c0f8829c10eef5730b0ab165985a3bbde8ede6da6",
+    "build/seed3/src/fpga/core/pocket_stream.sv": "20ddd9800e7f3bf0db3c5ef84335a64fb9015d69a55de315589b8e9cabf51482",
+    "build/seed3/src/fpga/core/core_bridge_cmd.v": "dbeaa0ff8958b10892b90837d7ac96d9779b8b2e4883aac23c49ca5c36bf1e8e",
+    "build/seed3/src/fpga/core/core_top.v": "0bf235f1ddc6738eadb0cfb2100ab65714ac3d091b1180b05082ea5f074c25eb",
+    "build/seed3/src/fpga/core/s32x_system.sv": "a7f1abe3d43007dcd77c46488905b219ad6e1804efe667361c99851354aa4bd0",
+    "build/seed3/src/fpga/core/rtl/patches/0013-sdram-port3-fairness.patch": "ae81c7cbe3e0ba7bbafe25d257c6d641817eb4296baf3b2474f339af9c7c2bda"
+  },
+  "core_files": {
+    "Cores/Chaotic.32X/audio.json": "1a8e9949d2c5c251e1d37e6c60b2e527490a6366cf2c51e4814d264d6043dd23",
+    "Cores/Chaotic.32X/bitstream.rbf_r": "764832473d94e0620758c3fffc56a181a43698c95c7607123e1cf78a46224c01",
+    "Cores/Chaotic.32X/core.json": "2edaa7c84c205a857acd3cc76946563ea4b8642053b26d5f2a5395563e8da42d",
+    "Cores/Chaotic.32X/data.json": "dbfcd97869d25f0c7b95563b4d1348c0e49432da498bd201c704fae1c97c761e",
+    "Cores/Chaotic.32X/icon.bin": "a531b6c0976d29c5d886ed873cfb7333e454078cc7f265bf094a48bdbde0260d",
+    "Cores/Chaotic.32X/info.txt": "c5d1b78d9f83700381333890360cce30873ed6be2ab68d13d731953b47487a3e",
+    "Cores/Chaotic.32X/input.json": "2fd1ac2fee22be2b7c5ed5247565df4848f0f7d518ab5e875fedf8bd5f913879",
+    "Cores/Chaotic.32X/interact.json": "970d644e484a33d35218635097e21e153cdddc2ebc92d0f7071ca7a10583362c",
+    "Cores/Chaotic.32X/LICENSE.txt": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809",
+    "Cores/Chaotic.32X/NOTICE.txt": "9600327d4d076a0b1ac8218074ac4b7ad3730b8d0e6f23af31632f9eacd8c906",
+    "Cores/Chaotic.32X/variants.json": "1b8db49cd4fca13f65b488ea1fe0888132098ff7d088de061b4a6a1e95aad6fa",
+    "Cores/Chaotic.32X/video.json": "0f763903c7ac1a4a62e9b8d42d9cb023afb9bee9213e451a2f1a86dc871a25d9",
+    "Platforms/_images/chaotic32x.bin": "6cc25595d4ea49a088aaafade7969d128a5697298c9b0e4662ff93f7eb59df6f",
+    "Platforms/chaotic32x.json": "d2994a44a8e45c3c9f22b840b9fa470697871c991d0545871bb07112b0227779"
+  },
+  "probe": {
+    "path": "build/probe/pocket-no-bank31/pocket-stream-probe-v2.32x",
+    "rom_sha256": "9c3f046bdb5db531d3d12fcab7cb0fecf38ca578d31aa141896b1ca511897028",
+    "payload_sha256": "4be10957e2069eaa9b8e8040943dad45c18af2fe330307079457f5dd6bcb37f4",
+    "payload_extents": [
+      [512, 512, "ce57dcf37e4fe3ad74c76eca66e0463792ddddb534414a51e167a925f6cfd04c"],
+      [512, 16125952, "d98d0d83cc2b96a55b79e157ec3fd8968b73bedb9ba88b23cc7d2d6c7fe38693"],
+      [16650752, 7213056, "4196ae21b8f6d77bdb8029ee752ee286d76038b7c815511acc037e47e64ee90a"]
+    ]
+  }
+}

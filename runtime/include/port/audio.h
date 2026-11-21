@@ -1,0 +1,29 @@
+#ifndef PORT_AUDIO_H
+#define PORT_AUDIO_H
+#include "types.h"
+typedef struct { uint32_t event_id; uint32_t binding_id; uint32_t sample_count; uint16_t actor_id; uint8_t listener_count; } PortAudioRequest;
+typedef struct { uint32_t sequence; uint32_t produced; } PortAudioResult;
+PortStatus port_audio_source_bind(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_decode_validate(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_event_emit(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_event_deduplicate(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_listener_update(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_shared_pan(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_priority_select(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_mix(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_decode(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_refill(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_loop_start(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_loop_update(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_loop_stop(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_pitch_update(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_gain_update(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_cancel(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_pause(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_resume(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_restart(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_underrun_record(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_clip_record(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_music_transition(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+PortStatus port_audio_ambience_update(PortContext *context, const PortAudioRequest *request, PortAudioResult *result);
+#endif
