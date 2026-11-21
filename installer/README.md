@@ -36,3 +36,6 @@ The installer also keeps the original Xbox armor mask on the Spartan movement sp
 The first-person bank includes the authored Needler ammunition animation for each sampled weapon pose. The receipt records the animation source hashes and the compact ammo packet hash.
 
 **Prepare source assets** also emits separate third-person sprite banks and dimensions for the ten original weapon models attached to the Spartan's source hand marker. The receipts retain weapon-class, clip and empty-slot provenance. The complete banks remain private preparation outputs. The cartridge uses a compact layer with eight views of each held weapon and source hand positions for the current sampled body poses.
+
+
+The muzzle-flash cooker preserves source sprite registration points and projects directional particle planes before downsampling. This restores the authored radial assault rifle effect and reduces overlapping flash coverage. Generated native flash packets retain the existing MFX1 format.

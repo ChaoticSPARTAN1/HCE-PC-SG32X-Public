@@ -44,6 +44,98 @@ def _flash_layers(effect, nodes, alias, sequences):
         elapsed += _mean(event['duration bounds'])
 
 
+
+def _dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+def _cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0])
+
+
+def _unit(vector):
+    length = math.sqrt(_dot(vector, vector))
+    return tuple(v / length for v in vector) if length > 1e-12 else None
+
+
+def _project_layer(image, marker, particle, frame, settings, position):
+    from PIL import Image
+
+    orientation = settings['orientation'][0]
+    horizontal, vertical = (0.0, -1.0, 0.0), (0.0, 0.0, -1.0)
+    if orientation:
+        direction = tuple(_dot(row, particle['relative direction vector']) for row in marker['basis'])
+        direction = _unit(direction)
+        if direction is None:
+            return None
+        if orientation == 1:
+            horizontal = direction
+            vertical = _unit(_cross(position, horizontal))
+            if vertical is None:
+                return None
+        elif orientation == 2:
+            horizontal = _unit(_cross(position, direction))
+            if horizontal is None:
+                horizontal = _unit(_cross((0.0, 0.0, 1.0), direction))
+            if horizontal is None:
+                return None
+            vertical = _cross(direction, horizontal)
+        else:
+            raise inputs.InputError('Muzzle particle orientation is unsupported')
+
+    uv = frame['source_uv']
+    registration = frame.get('source_registration_point')
+    if uv is None or registration is None:
+        raise inputs.InputError('Muzzle sprite requires its source rectangle and registration point')
+    uv_width, uv_height = uv[2] - uv[0], uv[3] - uv[1]
+    left, top, right, bottom = frame['source_rectangle']
+    source_width, source_height = right - left, bottom - top
+    if min(uv_width, uv_height, source_width, source_height) <= 0 or not all(math.isfinite(v) for v in registration):
+        raise inputs.InputError('Muzzle sprite has invalid source registration')
+    pivot = registration[0] / uv_width, registration[1] / uv_height
+    extent = max(2 * _mean(particle['radius']), settings['minimum size'][0] * position[0] / FOCAL)
+    width = extent * source_width / max(source_width, source_height)
+    height = extent * source_height / max(source_width, source_height)
+    if width <= 0 or height <= 0:
+        return None
+    origin = tuple(p - x * width * pivot[0] - y * height * pivot[1]
+                   for p, x, y in zip(position, horizontal, vertical))
+    normal = _cross(horizontal, vertical)
+    plane = _dot(normal, origin)
+    scale = 4
+    focal = FOCAL * scale
+    center_x, center_y = WIDTH * scale / 2, HEIGHT * scale / 2
+
+    def ray_plane(vector):
+        return (-vector[1] / focal, -vector[2] / focal,
+                vector[0] + vector[1] * center_x / focal + vector[2] * center_y / focal)
+
+    denominator = ray_plane(normal)
+    if abs(denominator[2]) < 1e-12:
+        return None
+    coefficients = []
+    for axis, size, pixels in ((horizontal, width, image.width), (vertical, height, image.height)):
+        ray = ray_plane(axis)
+        anchor = _dot(origin, axis)
+        coefficients.extend((plane * ray[i] - anchor * denominator[i]) * pixels /
+                            (size * denominator[2]) for i in range(3))
+    coefficients.extend(v / denominator[2] for v in denominator[:2])
+    projected = image.transform((WIDTH * scale, HEIGHT * scale), Image.Transform.PERSPECTIVE,
+                                coefficients, resample=Image.Resampling.BICUBIC)
+    # The inverse plane also exists behind the camera. Keep only forward samples.
+    alpha = projected.getchannel('A')
+    values = []
+    for y in range(HEIGHT * scale):
+        for x in range(WIDTH * scale):
+            divisor = denominator[0] * (x + 0.5) + denominator[1] * (y + 0.5) + denominator[2]
+            values.append(alpha.getpixel((x, y)) if abs(divisor) > 1e-12 and plane / divisor >= NEAR else 0)
+    alpha.putdata(values)
+    projected.putalpha(alpha)
+    return projected
+
+
 def _draw_layer(canvas, marker, layer, age, atlas):
     from PIL import Image
 
@@ -57,13 +149,7 @@ def _draw_layer(canvas, marker, layer, age, atlas):
     local = particle['relative offset']
     depth, side, up = (p + sum(a * b for a, b in zip(row, local))
                        for p, row in zip(marker['position'], marker['basis']))
-    if depth < NEAR:
-        return
-    diameter = max(settings['minimum size'][0], 2 * _mean(particle['radius']) * FOCAL / depth)
-    diameter = min(512, max(1, round(diameter)))
     image = Image.frombytes('RGBA', (frame['width'], frame['height']), atlas[offset:offset + length])
-    ratio = diameter / max(image.size)
-    image = image.resize(tuple(max(1, round(d * ratio)) for d in image.size), Image.Resampling.LANCZOS)
     tint = tuple(_mean(pair) for pair in zip(particle['tint lower bound'], particle['tint upper bound']))
     pixels = []
     for r, g, b, alpha in image.get_flattened_data():
@@ -71,9 +157,9 @@ def _draw_layer(canvas, marker, layer, age, atlas):
         opacity = max(0, min(255, round(alpha * tint[0] * max(color) / 255)))
         pixels.append((*color, opacity))
     image.putdata(pixels)
-    x = round((WIDTH - image.width) / 2 - side * FOCAL / depth)
-    y = round((HEIGHT - image.height) / 2 - up * FOCAL / depth)
-    canvas.alpha_composite(image, (x, y))
+    projected = _project_layer(image, marker, particle, frame, settings, (depth, side, up))
+    if projected is not None:
+        canvas.alpha_composite(projected)
 
 
 def pack_muzzle_fx(atlas, effects, poses):
@@ -102,11 +188,12 @@ def pack_muzzle_fx(atlas, effects, poses):
                 for ordinal, markers in enumerate(clip['marker_frames']):
                     pose = clip['action'] * 16 + ordinal
                     for age in range(TICKS):
-                        canvas = Image.new('RGBA', (WIDTH, HEIGHT))
+                        canvas = Image.new('RGBA', (WIDTH * 4, HEIGHT * 4))
                         for layer in layers:
                             marker = next((m for m in markers if m['name'] == layer[0]), None)
                             if marker:
                                 _draw_layer(canvas, marker, layer, age, atlas)
+                        canvas = canvas.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
                         pixels = []
                         for r, g, b, opacity in canvas.get_flattened_data():
                             alpha = round(opacity * 15 / 255)
@@ -145,5 +232,6 @@ def pack_muzzle_fx(atlas, effects, poses):
         raise inputs.InputError(f'Muzzle FX overlays exceed the fixed ROM budget ({len(packet)} bytes)')
     return packet, {'sha256': hashlib.sha256(packet).hexdigest(), 'bytes': len(packet), 'variants': bindings,
                     'scope': 'First three 30 Hz ticks of air-compatible first-person additive flashes. One sprite per '
-                             'source emitter row. Mean size and timing, first available source sequence, billboard '
-                             'orientation and ordered opacity approximate source playback.'}
+                             'source emitter row. Source plane orientation, sprite proportions and registration are '
+                             'projected before downsampling. Mean size and timing, first available source sequence '
+                             'and ordered opacity approximate source playback.'}

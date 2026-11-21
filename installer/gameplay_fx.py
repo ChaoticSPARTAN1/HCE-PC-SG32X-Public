@@ -133,10 +133,11 @@ class SpriteCook:
         for sprite in row['sprites']:
             item = _fields(sprite)
             frames.append((_one(item, 'bitmap index'), tuple(_one(item, side) for side in
-                                                             ('left', 'top', 'right', 'bottom'))))
+                                                             ('left', 'top', 'right', 'bottom')),
+                           tuple(item['registration point'])))
         if not frames:
             first, count = _one(row, 'first bitmap index'), _one(row, 'bitmap count')
-            frames = [(first + i, None) for i in range(count)]
+            frames = [(first + i, None, None) for i in range(count)]
         result['source_frame_count'] = len(frames)
         if not frames:
             result['unsupported'] = 'Original sequence contains no 2D frames'
@@ -145,8 +146,9 @@ class SpriteCook:
         samples = range(len(frames)) if len(frames) <= 4 else (0, len(frames) // 3, len(frames) * 2 // 3, len(frames) - 1)
         for sample in samples:
             inputs._check_cancel(self.cancelled)
-            number, uv = frames[sample]
-            frame = {'source_frame': sample, 'bitmap_index': number, 'source_uv': uv}
+            number, uv, registration = frames[sample]
+            frame = {'source_frame': sample, 'bitmap_index': number, 'source_uv': uv,
+                     'source_registration_point': registration}
             result['frames'].append(frame)
             if not 0 <= number < len(records):
                 frame['unsupported'] = 'Original bitmap index is invalid'
