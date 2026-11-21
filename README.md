@@ -1,5 +1,7 @@
 # HCE+PC-SG32X
 
+> **Proof of concept.** This is an experimental proof-of-concept build. Community contributions are welcome.
+
 Development source for the GUI installer, converters, 32X runtime, diagnostics and synthetic host tests.
 
 ## Setup
