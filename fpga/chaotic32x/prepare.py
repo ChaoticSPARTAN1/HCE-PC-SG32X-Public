@@ -10,7 +10,7 @@ OVERLAY = Path(__file__).resolve().parent
 BASE = "bf1ca098209696c79fecf7339e2c239e45f1619f"
 MISTER = "b438679e897eecca6926fff22083d6f86a8265a3"
 CORE = Path("src/fpga/core")
-PROFILE = "sdcard/Cores/Chaotic.32XProbe"
+PROFILE = "sdcard/Cores/Chaotic.32X"
 
 
 def git(checkout, *args):
@@ -37,8 +37,8 @@ def prepare(checkout):
         f"{PROFILE}/data.json": Path("data.json"),
         f"{PROFILE}/info.txt": Path("info.txt"),
         f"{PROFILE}/icon.bin": Path("dist/icon.bin"),
-        "sdcard/Platforms/chaotic32xprobe.json": Path("dist/platforms/chaotic32xprobe.json"),
-        "sdcard/Platforms/_images/chaotic32xprobe.bin": Path("dist/platforms/_images/chaotic32xprobe.bin"),
+        "sdcard/Platforms/chaotic32x.json": Path("dist/platforms/chaotic32x.json"),
+        "sdcard/Platforms/_images/chaotic32x.bin": Path("dist/platforms/_images/chaotic32x.bin"),
     }
     replaceable = {Path("core.json"), Path("data.json"), Path("info.txt"), Path("dist/icon.bin")}
     for name in files.values():
@@ -67,7 +67,7 @@ def main():
         parser.exit(1, f"Cannot prepare the upstream core: {error.stderr.strip()}\n")
     except (OSError, ValueError) as error:
         parser.exit(1, f"Cannot prepare the upstream core: {error}\n")
-    print("Applied Chaotic 32X RTL, Quartus configuration, transport simulation and probe profile.")
+    print("Applied Chaotic 32X RTL, Quartus configuration, transport simulation and game streaming profile.")
 
 
 if __name__ == "__main__":

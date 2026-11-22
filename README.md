@@ -4,7 +4,7 @@
 
 Development source for the GUI installer, converters, 32X runtime, diagnostics and synthetic host tests.
 
-The [Chaotic 32X Pocket core](fpga/chaotic32x/README.md) includes the compiled openFPGA probe profile and the source overlay used to build its SD streaming logic.
+The [Chaotic 32X Pocket core](fpga/chaotic32x/README.md) includes the compiled openFPGA game streaming profile and the source overlay used to build its SD streaming logic.
 
 ## Setup
 

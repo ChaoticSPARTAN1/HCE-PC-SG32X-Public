@@ -1,8 +1,8 @@
 Chaotic 32X: the armyofgnomes 32X core plus SD streaming for large 32X
-homebrew (development build). Its own "Chaotic 32X Probe" entry uses its own folder:
-ROMs, BIOS and SD-MAP-PROBE.DAT go in Assets/chaotic32xprobe/common.
+homebrew (development build). Its own "Chaotic 32X" entry with its own folder:
+ROMs, BIOS and the stream file MAPS.HXP go in Assets/chaotic32x/common.
 
-Put your 32X BIOS files in Assets/chaotic32xprobe/common: 32X_G_BIOS.BIN, 32X_M_BIOS.BIN,
+Put your 32X BIOS files in Assets/chaotic32x/common: 32X_G_BIOS.BIN, 32X_M_BIOS.BIN,
 32X_S_BIOS.BIN. Cartridge saves (SRAM/EEPROM) are kept. Settings: region,
 6-button pad, audio filter, FM chip, composite blend and more.
 

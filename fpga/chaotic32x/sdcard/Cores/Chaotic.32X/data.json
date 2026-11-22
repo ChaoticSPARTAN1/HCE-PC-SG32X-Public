@@ -1,0 +1,79 @@
+{
+    "data": {
+        "magic": "APF_VER_1",
+        "data_slots": [
+            {
+                "id": 0,
+                "name": "Cartridge",
+                "required": true,
+                "parameters": "0x109",
+                "extensions": [
+                    "32x",
+                    "md",
+                    "bin",
+                    "gen"
+                ],
+                "address": "0x10000000"
+            },
+            {
+                "id": 10,
+                "name": "Save",
+                "required": false,
+                "nonvolatile": true,
+                "parameters": "0x84",
+                "extensions": [
+                    "sav"
+                ],
+                "address": "0x60000000"
+            },
+            {
+                "id": 20,
+                "name": "68K BIOS",
+                "required": false,
+                "filename": "32X_G_BIOS.BIN",
+                "parameters": "0x0",
+                "extensions": [
+                    "bin"
+                ],
+                "size_exact": 256,
+                "address": "0x1F001000"
+            },
+            {
+                "id": 21,
+                "name": "Master SH-2 BIOS",
+                "required": false,
+                "filename": "32X_M_BIOS.BIN",
+                "parameters": "0x0",
+                "extensions": [
+                    "bin"
+                ],
+                "size_exact": 2048,
+                "address": "0x1F000000"
+            },
+            {
+                "id": 22,
+                "name": "Slave SH-2 BIOS",
+                "required": false,
+                "filename": "32X_S_BIOS.BIN",
+                "parameters": "0x0",
+                "extensions": [
+                    "bin"
+                ],
+                "size_exact": 1024,
+                "address": "0x1F000800"
+            },
+            {
+                "id": 30,
+                "name": "Stream Data",
+                "required": false,
+                "deferload": true,
+                "filename": "MAPS.HXP",
+                "parameters": "0x8",
+                "extensions": [
+                    "hxp"
+                ],
+                "address": "0x20000000"
+            }
+        ]
+    }
+}
