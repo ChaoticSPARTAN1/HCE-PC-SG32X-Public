@@ -1,0 +1,52 @@
+diff --git a/rtl/sdram.sv b/rtl/sdram.sv
+--- a/rtl/sdram.sv
++++ b/rtl/sdram.sv
+@@ -104,6 +104,7 @@
+ reg  [3:0] ch_req = 0;
+ reg  [3:0] ch_pend = 0;
+ reg  [1:0] ch_n = 0;
++reg        p3_skip = 0;			// Pocket: a port 0-2 grant happened while port 3 waited
+ 
+ wire [3:0] wr = {|wr3,|wr2,|wr1,|wr0};
+ wire [3:0] rd = {rd3,rd2,rd1,rd0};
+@@ -165,7 +166,11 @@
+ 			line <= 0;
+ 			state <= STATE_START;
+ 		end
+-		else if (ch_pend[0]) begin
++		// Pocket: port 3 (ROM loader, and the SD stream writer while a game runs) has the lowest
++		// priority; after one other grant while it waits it goes next, so busy CPUs can't starve it.
++		// Without a port 3 request (no streaming) the order is unchanged.
++		else if (ch_pend[0] && !p3_skip) begin
++			if (ch_pend[3]) p3_skip <= 1;
+ 			old_rd[0] <= rd_q[0];
+ 			old_wr[0] <= wr_q[0];
+ 			{ba, a} <= ch_addr[0];
+@@ -178,7 +183,8 @@
+ 			ch_pend[0] <= 0;
+ 			ch_n <= 0; 
+ 		end
+-		else if (ch_pend[1]) begin
++		else if (ch_pend[1] && !p3_skip) begin
++			if (ch_pend[3]) p3_skip <= 1;
+ 			old_rd[1] <= rd_q[1];
+ 			old_wr[1] <= wr_q[1];
+ 			{ba, a} <= ch_addr[1];
+@@ -191,7 +197,8 @@
+ 			ch_pend[1] <= 0;
+ 			ch_n <= 1; 
+ 		end
+-		else if (ch_pend[2]) begin
++		else if (ch_pend[2] && !p3_skip) begin
++			if (ch_pend[3]) p3_skip <= 1;
+ 			old_rd[2] <= rd_q[2];
+ 			old_wr[2] <= wr_q[2];
+ 			{ba, a} <= ch_addr[2];
+@@ -205,6 +212,7 @@
+ 			ch_n <= 2; 
+ 		end
+ 		else if (ch_pend[3]) begin
++			p3_skip <= 0;
+ 			old_rd[3] <= rd_q[3];
+ 			old_wr[3] <= wr_q[3];
+ 			{ba, a} <= ch_addr[3];

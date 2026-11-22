@@ -65,6 +65,10 @@ node_modules/
 *.efi
 *.efu
 *.rbf
+*.rbf_r
+!/fpga/chaotic32x/sdcard/Cores/Chaotic.32XProbe/bitstream.rbf_r
+!/fpga/chaotic32x/sdcard/Cores/Chaotic.32XProbe/icon.bin
+!/fpga/chaotic32x/sdcard/Platforms/_images/chaotic32xprobe.bin
 *.bit
 *.bios
 *.sav

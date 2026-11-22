@@ -1,0 +1,347 @@
+diff --git a/src/fpga/ap_core.qsf b/src/fpga/ap_core.qsf
+index 35aceca..9ef04b0 100644
+--- a/src/fpga/ap_core.qsf
++++ b/src/fpga/ap_core.qsf
+@@ -42,7 +42,7 @@
+ # ========================
+ set_global_assignment -name ORIGINAL_QUARTUS_VERSION 18.1.1
+ set_global_assignment -name PROJECT_CREATION_TIME_DATE "21:31:36  JANUARY 22, 2020"
+-set_global_assignment -name LAST_QUARTUS_VERSION "25.1std.0 Lite Edition"
++set_global_assignment -name LAST_QUARTUS_VERSION "21.1.1 Lite Edition"
+ set_global_assignment -name PROJECT_OUTPUT_DIRECTORY output_files
+ set_global_assignment -name PRE_FLOW_SCRIPT_FILE "quartus_sh:core/pre_flow.tcl"
+ set_global_assignment -name SMART_RECOMPILE ON
+@@ -309,7 +309,7 @@ set_global_assignment -name PHYSICAL_SYNTHESIS_COMBO_LOGIC_FOR_AREA ON
+ set_global_assignment -name PLACEMENT_EFFORT_MULTIPLIER 2.0
+ set_global_assignment -name QII_AUTO_PACKED_REGISTERS NORMAL
+ set_global_assignment -name REMOVE_REDUNDANT_LOGIC_CELLS ON
+-set_global_assignment -name SEED 1
++set_global_assignment -name SEED 3
+ set_global_assignment -name SYNTH_GATED_CLOCK_CONVERSION ON
+ 
+ # Fitter Assignments
+@@ -752,6 +752,7 @@ set_global_assignment -name PARTITION_COLOR 16764057 -section_id Top
+ # ---------------------------
+ set_global_assignment -name QIP_FILE apf/apf.qip
+ set_global_assignment -name VERILOG_FILE core/core_top.v
++set_global_assignment -name SYSTEMVERILOG_FILE core/pocket_stream.sv
+ set_global_assignment -name VERILOG_FILE core/core_bridge_cmd.v
+ set_global_assignment -name VERILOG_FILE core/pll_core.v
+ set_global_assignment -name VERILOG_FILE core/pll/pll_core_reconf.v
+diff --git a/src/fpga/core/core_bridge_cmd.v b/src/fpga/core/core_bridge_cmd.v
+index 7858a62..92a9bcd 100644
+--- a/src/fpga/core/core_bridge_cmd.v
++++ b/src/fpga/core/core_bridge_cmd.v
+@@ -162,10 +162,13 @@ localparam  [3:0]   ST_DONE_ERR     = 'd15;
+     reg     [31:0]  target_4 = 'h20; // target cmd parameter data at 0x20 
+     reg     [31:0]  target_8 = 'h40; // target cmd response data at 0x40 
+     
+-    reg     [31:0]  target_20; // parameter data
+-    reg     [31:0]  target_24;
+-    reg     [31:0]  target_28;
+-    reg     [31:0]  target_2C;
++    // Chaotics 32X: the parameter words come straight from the target_dataslot_* inputs, which
++    // pocket_stream_bridge holds stable for the whole command (saves the copies' registers; the
++    // core issues only dataslot reads, so the getfile/openfile pointer variants are dropped).
++    wire    [31:0]  target_20 = {16'd0, target_dataslot_id}; // parameter data
++    wire    [31:0]  target_24 = target_dataslot_slotoffset;
++    wire    [31:0]  target_28 = target_dataslot_bridgeaddr;
++    wire    [31:0]  target_2C = target_dataslot_length;
+     
+     reg     [31:0]  target_40; // response data
+     reg     [31:0]  target_44;
+@@ -485,10 +488,6 @@ always @(posedge clk) begin
+             target_dataslot_read_queue <= 0;
+             target_0[15:0] <= 16'h0180;
+             
+-            target_20 <= target_dataslot_id;
+-            target_24 <= target_dataslot_slotoffset;
+-            target_28 <= target_dataslot_bridgeaddr;
+-            target_2C <= target_dataslot_length;
+             
+             tstate <= TARG_ST_DATASLOTOP;
+             
+@@ -496,10 +495,6 @@ always @(posedge clk) begin
+             target_dataslot_write_queue <= 0;
+             target_0[15:0] <= 16'h0184;
+             
+-            target_20 <= target_dataslot_id;
+-            target_24 <= target_dataslot_slotoffset;
+-            target_28 <= target_dataslot_bridgeaddr;
+-            target_2C <= target_dataslot_length;
+             
+             tstate <= TARG_ST_DATASLOTOP;
+             
+@@ -507,8 +502,6 @@ always @(posedge clk) begin
+             target_dataslot_getfile_queue <= 0;
+             target_0[15:0] <= 16'h0190;
+             
+-            target_20 <= target_dataslot_id;
+-            target_24 <= target_buffer_resp_struct; // pointer to the bram that will hold the response struct
+                                                     // which will contain the requested filename before command completion
+             tstate <= TARG_ST_DATASLOTOP;
+             
+@@ -516,8 +509,6 @@ always @(posedge clk) begin
+             target_dataslot_openfile_queue <= 0;
+             target_0[15:0] <= 16'h0192;
+             
+-            target_20 <= target_dataslot_id;
+-            target_24 <= target_buffer_param_struct; // pointer to the bram that will hold the parameter struct
+                                                     // which must contain the desired filename and flag/size before command execution
+             tstate <= TARG_ST_DATASLOTOP;
+         end 
+diff --git a/src/fpga/core/core_top.v b/src/fpga/core/core_top.v
+index 40840cc..f15cf23 100644
+--- a/src/fpga/core/core_top.v
++++ b/src/fpga/core/core_top.v
+@@ -366,19 +366,19 @@ end
+ // bridge target commands
+ // synchronous to clk_74a
+ 
+-    reg             target_dataslot_read;       
+-    reg             target_dataslot_write;
+-    reg             target_dataslot_getfile;    // require additional param/resp structs to be mapped
+-    reg             target_dataslot_openfile;   // require additional param/resp structs to be mapped
++    wire            target_dataslot_read;       // pocket_stream_bridge (SD streaming)
++    wire            target_dataslot_write = 1'b0;
++    wire            target_dataslot_getfile = 1'b0;
++    wire            target_dataslot_openfile = 1'b0;
+     
+     wire            target_dataslot_ack;        
+     wire            target_dataslot_done;
+     wire    [2:0]   target_dataslot_err;
+ 
+-    reg     [15:0]  target_dataslot_id;
+-    reg     [31:0]  target_dataslot_slotoffset;
+-    reg     [31:0]  target_dataslot_bridgeaddr;
+-    reg     [31:0]  target_dataslot_length;
++    wire    [15:0]  target_dataslot_id;
++    wire    [31:0]  target_dataslot_slotoffset;
++    wire    [31:0]  target_dataslot_bridgeaddr;
++    wire    [31:0]  target_dataslot_length;
+     
+     wire    [31:0]  target_buffer_param_struct; // to be mapped/implemented when using some Target commands
+     wire    [31:0]  target_buffer_resp_struct;  // to be mapped/implemented when using some Target commands
+@@ -589,10 +589,60 @@ always @(posedge clk_74a) begin
+ end
+ 
+ // The save slot's size for the Pocket: data slot index 1 (the second entry in data.json), so
+-// datatable word 1*2+1.
+-assign datatable_addr = 10'd3;
+-assign datatable_wren = 1'b1;
+-assign datatable_data = 32'd65536;
++// datatable word 1*2+1. pocket_stream_bridge (below) now owns the datatable port: it rewrites
++// this size every few clocks, as upstream did continuously, and in between reads the table to
++// find the stream slot's size.
++
++////////////////////////////////////////////////////////////////////////////////////////
++// Pocket SD streaming, bridge half (pocket_stream.sv; host half and registers in s32x_system).
++// Deferred-load, read-only data slot 30 (data.json, "Stream Data") read on request with APF target
++// command 0x0180 into bridge addresses 0x20000000 + cartridge offset.
++
++    wire            ps_req_tog, ps_req_len_big, ps_resp_tog, ps_resp_final, ps_slot_found;
++    wire    [31:0]  ps_req_src, ps_slot_size;
++    wire    [24:0]  ps_req_len;
++    wire    [23:0]  ps_req_dst, ps_req_floor;
++    wire    [7:0]   ps_resp_code;
++    wire            ps_fifo_rdreq, ps_fifo_empty;
++    wire    [53:0]  ps_fifo_q;
++
++pocket_stream_bridge #(
++    .SLOT_ID    ( 16'd30 ),
++    .SLOT_INDEX ( 9'd5 ),           // sixth entry of data.json's data_slots
++    .SAVE_SIZE  ( 32'd65536 )
++) pocket_stream_bridge (
++    .clk_74a                    ( clk_74a ),
++    .bridge_wr                  ( bridge_wr ),
++    .bridge_addr                ( bridge_addr ),
++    .bridge_wr_data             ( bridge_wr_data ),
++    .target_dataslot_read       ( target_dataslot_read ),
++    .target_dataslot_ack        ( target_dataslot_ack ),
++    .target_dataslot_done       ( target_dataslot_done ),
++    .target_dataslot_err        ( target_dataslot_err ),
++    .target_dataslot_id         ( target_dataslot_id ),
++    .target_dataslot_slotoffset ( target_dataslot_slotoffset ),
++    .target_dataslot_bridgeaddr ( target_dataslot_bridgeaddr ),
++    .target_dataslot_length     ( target_dataslot_length ),
++    .datatable_addr             ( datatable_addr ),
++    .datatable_wren             ( datatable_wren ),
++    .datatable_data             ( datatable_data ),
++    .datatable_q                ( datatable_q ),
++    .req_tog                    ( ps_req_tog ),
++    .req_src                    ( ps_req_src ),
++    .req_len                    ( ps_req_len ),
++    .req_len_big                ( ps_req_len_big ),
++    .req_dst                    ( ps_req_dst ),
++    .req_floor                  ( ps_req_floor ),
++    .resp_tog                   ( ps_resp_tog ),
++    .resp_code                  ( ps_resp_code ),
++    .resp_final                 ( ps_resp_final ),
++    .slot_size                  ( ps_slot_size ),
++    .slot_found                 ( ps_slot_found ),
++    .clk_sys                    ( clk_sys ),
++    .fifo_rdreq                 ( ps_fifo_rdreq ),
++    .fifo_q                     ( ps_fifo_q ),
++    .fifo_empty                 ( ps_fifo_empty )
++);
+ 
+ ////////////////////////////////////////////////////////////////////////////////////////
+ // Settings (interact.json): bridge writes to 0x000000x0 on clk_74a. Reset values match the
+@@ -749,6 +799,22 @@ s32x_system system (
+     .SRAM_LB_N      ( sram_lb_n ),
+ 
+     .s32x_aden      ( sys_aden ),
++
++    .ps_req_tog     ( ps_req_tog ),
++    .ps_req_src     ( ps_req_src ),
++    .ps_req_len     ( ps_req_len ),
++    .ps_req_len_big ( ps_req_len_big ),
++    .ps_req_dst     ( ps_req_dst ),
++    .ps_req_floor   ( ps_req_floor ),
++    .ps_resp_tog    ( ps_resp_tog ),
++    .ps_resp_code   ( ps_resp_code ),
++    .ps_resp_final  ( ps_resp_final ),
++    .ps_slot_size   ( ps_slot_size ),
++    .ps_slot_found  ( ps_slot_found ),
++    .ps_fifo_rdreq  ( ps_fifo_rdreq ),
++    .ps_fifo_q      ( ps_fifo_q ),
++    .ps_fifo_empty  ( ps_fifo_empty ),
++
+     .memtest_status ( memtest_status )
+ );
+ 
+diff --git a/src/fpga/core/s32x_system.sv b/src/fpga/core/s32x_system.sv
+index c77eca5..9b343eb 100644
+--- a/src/fpga/core/s32x_system.sv
++++ b/src/fpga/core/s32x_system.sv
+@@ -102,6 +102,22 @@ module s32x_system
+ 	// {sdram_fail, sdram_passes[15:0], sweep_fail[7:0], sweep_done[7:0], sweep_cur[2:0]}
+ 	output        s32x_aden,      // the game has switched the 32X adapter on (32X mode)
+ 
++	// Pocket SD streaming (pocket_stream.sv): host half here, bridge half in core_top
++	output        ps_req_tog,
++	output [31:0] ps_req_src,
++	output [24:0] ps_req_len,
++	output        ps_req_len_big,
++	output [23:0] ps_req_dst,
++	output [23:0] ps_req_floor,
++	input         ps_resp_tog,
++	input   [7:0] ps_resp_code,
++	input         ps_resp_final,
++	input  [31:0] ps_slot_size,
++	input         ps_slot_found,
++	output        ps_fifo_rdreq,
++	input  [53:0] ps_fifo_q,
++	input         ps_fifo_empty,
++
+ 	output [35:0] memtest_status
+ );
+ 
+@@ -109,6 +125,13 @@ module s32x_system
+ // Cartridge header: size and region
+ 
+ reg [23:0] rom_sz;
++wire        ps_ext;
++wire [24:0] ps_ext_end;
++wire        ps_sel;
++wire [15:0] ps_rd_data;
++wire [23:0] ps_sdr_addr;
++wire [15:0] ps_sdr_din;
++wire        ps_sdr_wr;
+ reg        hdr_j, hdr_u, hdr_e;
+ wire [3:0] hrgn = rom_wr_data[3:0] - 4'd7;
+ 
+@@ -121,6 +144,11 @@ always @(posedge clk_sys) begin
+ 		{hdr_j, hdr_u, hdr_e} <= 0;
+ 	end
+ 
++	// After a completed stream transfer the whole 16 MiB cart window counts as ROM for the mapper:
++	// streamed data past the loaded image must not decode as cart SRAM ($200000+ past the image),
++	// and SSF2 banking (enabled above 2 MiB) must reach it. Games with SRAM select it with $A130F1.
++	if (ps_ext) rom_sz <= 24'hFFFFFF;
++
+ 	if (rom_loading & rom_wr) begin
+ 		if (rom_wr_addr + 24'd2 > rom_sz) rom_sz <= rom_wr_addr + 24'd2;
+ 
+@@ -246,7 +274,7 @@ wire  [1:0] gen_resolution;
+ wire        GEN_YS_N, GEN_EDCLK, GEN_HBLANK, GEN_DOT_CE;
+ wire [15:0] S32X_SL, S32X_SR;
+ 
+-wire [15:0] CART_VDO;
++wire [15:0] CART_VDO, CART_VDO_RAW;
+ wire        CART_DTACK_N;
+ wire [23:1] CART_ROM_A;
+ wire [15:0] CART_ROM_DO;
+@@ -646,7 +674,7 @@ CART cart
+ 	.VCLK(GEN_VCLK_CE),
+ 	.VA(C_VA),
+ 	.VDI(C_VDI),
+-	.VDO(CART_VDO),
++	.VDO(CART_VDO_RAW),
+ 	.AS_N(GEN_AS_N),
+ 	.DTACK_N(CART_DTACK_N),
+ 	.LWR_N(C_LWR_N),
+@@ -655,7 +683,7 @@ CART cart
+ 	.CAS0_N(C_CAS0_N),
+ 	.CAS2_N(C_CAS2_N),
+ 	.ASEL_N(C_ASEL_N),
+-	.TIME_N(GEN_TIME_N),
++	.TIME_N(GEN_TIME_N | ps_sel),
+ 
+ 	.ROM_A(CART_ROM_A),
+ 	.ROM_DI(sdr_do[1]),
+@@ -687,6 +715,28 @@ CART cart
+ 	.EEPROM_Q(CART_EEPROM_Q)
+ );
+ 
++///////////////////////////////////////////////////
++// Pocket SD streaming registers ($A130A0-$A130BF, 68000) and SDRAM writer (pocket_stream.sv).
++// The cart mapper decodes $A130xx writes by A[3:1] only (SSF2 banking), so the register range is
++// masked out of its TIME_N. Reads return the registers unless the 32X is running an SH-2 cart
++// access (C_CE0_N low), exactly when the mapper itself would answer with ROM data.
++
++pocket_stream_host pocket_stream_host
++(
++	.clk(clk_sys), .reset(sys_reset),
++	.va(GEN_VA), .vdo(GEN_VDO), .time_n(GEN_TIME_N), .lwr_n(GEN_LWR_N), .uwr_n(GEN_UWR_N),
++	.sel(ps_sel), .rd_data(ps_rd_data),
++	.req_tog(ps_req_tog), .req_src(ps_req_src), .req_len(ps_req_len), .req_len_big(ps_req_len_big),
++	.req_dst(ps_req_dst), .req_floor(ps_req_floor),
++	.resp_tog(ps_resp_tog), .resp_code(ps_resp_code), .resp_final(ps_resp_final),
++	.slot_size(ps_slot_size), .slot_found(ps_slot_found),
++	.fifo_rdreq(ps_fifo_rdreq), .fifo_q(ps_fifo_q), .fifo_empty(ps_fifo_empty),
++	.sdr_addr(ps_sdr_addr), .sdr_din(ps_sdr_din), .sdr_wr(ps_sdr_wr), .sdr_busy(sdr_busy[3]),
++	.ext(ps_ext), .ext_end(ps_ext_end)
++);
++
++assign CART_VDO = (ps_sel && !GEN_TIME_N && C_CE0_N) ? ps_rd_data : CART_VDO_RAW;
++
+ // Cart SRAM and EEPROM storage in block RAM, loaded and saved through the APF save slot
+ s32x_save_ram save_ram
+ (
+@@ -771,7 +821,7 @@ assign memtest_status = '0;
+ 
+ ///////////////////////////////////////////////////
+ // SDRAM (upstream sdram.sv, Pocket timing patch). Byte addresses, 32 MB usable:
+-//   0x0000000-0x0FFFFFF  cart ROM (port 1 reads, port 3 loader writes)
++//   0x0000000-0x0FFFFFF  cart ROM (port 1 reads, port 3 loader / stream writes)
+ //   0x1000000-0x103FFFF  32X SDRAM (port 0)
+ //   0x1800000-0x180FFFF  cart save RAM (port 2)
+ 
+@@ -818,11 +868,12 @@ sdram sdram
+ 	.dout2(sdr_do[2]),
+ 	.busy2(sdr_busy[2]),
+ 
+-	// Loader: file bytes are big-endian 68K words, so swap into {even, odd}.
+-	.addr3({1'b0, rom_wr_addr[23:1]}),
++	// Loader: file bytes are big-endian 68K words, so swap into {even, odd}. While a game runs the
++	// port belongs to the stream writer (pocket_stream_host), which waits for busy3.
++	.addr3(rom_loading ? {1'b0, rom_wr_addr[23:1]} : ps_sdr_addr),
+ 	.rd3(1'b0),
+-	.wr3({2{rom_loading & rom_wr}}),
+-	.din3({rom_wr_data[7:0], rom_wr_data[15:8]}),
++	.wr3(rom_loading ? {2{rom_wr}} : {2{ps_sdr_wr}}),
++	.din3(rom_loading ? {rom_wr_data[7:0], rom_wr_data[15:8]} : ps_sdr_din),
+ 	.dout3(sdr_do[3]),
+ 	.busy3(sdr_busy[3])
+ );
