@@ -1,6 +1,6 @@
 # HCE+PC-SG32X
 
-The GUI and CLI share one bounded source pipeline. Provide the extracted Xbox v5 and PC v7 map folders from your backups. The default selection uses 24 original cache and resource inputs for 13 Xbox maps and six PC exclusives. Supported build strings and limits are in `inputs.py`.
+The GUI and CLI share one bounded source pipeline. Provide the owned Xbox v5 (extracted map folder or retail `.iso` XISO image) and extracted PC v7 map folder from your backups. The default selection uses 24 original cache and resource inputs for 13 Xbox maps and six PC exclusives. Supported build strings and limits are in `inputs.py`.
 
 Implemented input work includes header identity, selected-map completeness, source/output/reference-project containment, cancellation, chunked SHA-256, source mutation checks and path-independent manifests. Cache envelopes and tag/resource indexes are decoded; PC v7 is read directly. All-19-map world records retain geometry, shader bindings, source PVS, collision topology and scenario placements. Collision-to-cluster lookup preserves missing regions explicitly.
 
@@ -23,7 +23,7 @@ Use `python -B -m installer --inspect-inputs --xbox-input <owned-folder> --pc-in
 
 The original sound reader retains parameters, permutation continuation chains and internal/external sample bytes. PCM16 and Xbox ADPCM decoding preserves source rate and channels. The game audio stage then resamples the selected source clips for the target PWM mixer. It includes the Xbox title intro and loop and the cursor, forward and back cues. The same stage generates the moving menu backdrop from the original ring and sky models and `ring_loop` camera commands. Vorbis and some retail cues remain unsupported. Source hashes and target conversion settings accompany these assets.
 
-The installer accepts already extracted backups. Full audiovisual and gameplay parity, a single in-game map selector, physical CD cooking, full clean/incremental parity and complete parser review remain open. SD card delivery is separate from local installer output.
+The installer accepts extracted backups as well as a retail Xbox `.iso` XISO image. Full audiovisual and gameplay parity, physical CD cooking, full clean/incremental parity and complete parser review remain open. SD card delivery is separate from local installer output.
 
 The FX preparation stage writes a private RGBA sample atlas and a source dependency receipt. It follows original weapon and grenade effect links to particle and contrail bitmap sequences and records the original blend and timing fields. The same receipt indexes the Xbox and PC Spartan weapon animation slots, hand and grip markers, and source held models. The cartridge also includes a small grenade FX packet from those source sequences for frag flash and smoke, plasma arming and plasma explosion. The runtime approximates blending with the map palette and ordered opacity. The remaining weapon sequences and expanded third-person sprites are still source preparation outputs.
 
@@ -38,4 +38,10 @@ The first-person bank includes the authored Needler ammunition animation for eac
 **Prepare source assets** also emits separate third-person sprite banks and dimensions for the ten original weapon models attached to the Spartan's source hand marker. The receipts retain weapon-class, clip and empty-slot provenance. The complete banks remain private preparation outputs. The cartridge uses a compact layer with eight views of each held weapon and source hand positions for the current sampled body poses.
 
 
-The muzzle-flash cooker preserves source sprite registration points and projects directional particle planes before downsampling. This restores the authored radial assault rifle effect and reduces overlapping flash coverage. Generated native flash packets retain the existing MFX1 format.
+The muzzle-flash cooker preserves source sprite registration points, plane orientation and early animation frames. MFX3 uses packed 80 by 56 overlays with a destination-dependent additive lookup for each map palette. Particle size and lifespan use deterministic midpoint samples; full source particle simulation remains open. The runtime also reads older MFX1 and MFX2 packets.
+
+World billboard layers retain the original add blend separately from ordinary alpha coverage. Additive sections filter RGB independently of alpha and carry a palette-bound saturated RGB555 lookup. The decoder checks the source and destination palette signature before drawing. Full particle fade, all projectile bodies, remote handheld flashes and exact source shader behavior remain open. Weapon-test humans receive both grenade types up to the capacities read from their supplied source rules; regular matches retain the selected source loadout.
+
+Streamed builds produce both EverDrive and Chaotic 32X Pocket launchers with the same `MAPS.HXP`. The Pocket launcher replaces only the 68000 transport host and header checksum. Its installed core reads `Assets/chaotic32x/common/MAPS.HXP` through deferred read-only slot 30. Core installation and SD delivery remain separate from ROM generation.
+
+Three load-only parsers execute in the fixed cartridge slot after the asset directory. They are kept out of the SDRAM program copy. Every streamed overlay carries the common launcher's identical parser code; the loader rejects a different or missing parser image before opening map assets.

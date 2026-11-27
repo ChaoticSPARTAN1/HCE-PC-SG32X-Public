@@ -33,11 +33,12 @@ class Textures(C.Structure):
 
 class Navigation(C.Structure):
     _fields_ = [('data', C.c_void_p)] + [(name, C.c_uint32) for name in (
-        'bytes', 'nodes', 'planes', 'node_offset', 'plane_offset', 'margin', 'tag')]
+        'bytes', 'nodes', 'planes', 'node_offset', 'plane_offset', 'margin', 'tag', 'material_offset')]
 
 
 class Hit(C.Structure):
-    _fields_ = [(name, C.c_uint32) for name in ('blocked', 'fraction_q16', 'initial_overlap', 'visited')]
+    _fields_ = [(name, C.c_uint32) for name in ('blocked', 'fraction_q16', 'initial_overlap', 'visited')] + [
+        ('entry_plane', C.c_int32)]
 
 
 class Camera(C.Structure):

@@ -15,6 +15,9 @@ static int32_t signed_word(const uint8_t *p)
     return v <= INT32_MAX ? (int32_t)v : -1 - (int32_t)~v;
 }
 
+#if defined(__sh__) && defined(__GNUC__) && !defined(__clang__)
+__attribute__((optimize("Os")))
+#endif
 bool game_held_weapons_open(const uint8_t *packet, uint32_t bytes, const uint16_t *palette,
                             uint16_t colors, GameHeldWeapons *out)
 {

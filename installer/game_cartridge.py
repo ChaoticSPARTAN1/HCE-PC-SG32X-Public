@@ -11,16 +11,18 @@ import struct
 import subprocess
 import sys
 
-from . import game_banks, game_maps_packets, inputs, motion_tracker, spatial
+from . import game_banks, game_maps_packets, inputs, motion_tracker, muzzle_fx, spatial, world_fx
 
 
 ROOT = Path(__file__).resolve().parents[1]
 DIRECTORY_OFFSET = 0x1F000
-DATA_OFFSET = 0x20000
+COLD_CODE_OFFSET = 0x1F200
+DATA_OFFSET = 0x35000
 PROGRAM_OFFSET = 0x1000
 ROM_LIMIT = 0x400000
 STARTUP_BYTES = 0x410
 STARTUP_SHA256 = "1560453ebb511bfbec67be147c0c067f926c4012659bf8bf65d9478ae2ac7103"
+BUILD_VERSION = 96
 ASSETS = {name: i for i, name in enumerate(("world", "textures", "hierarchy", "collision",
                                            "spawns", "rules", "ui", "audio", "sprites", "profile", "pickups",
                                            "sprite_dimensions", "first_person", "pose_schedule",
@@ -61,6 +63,17 @@ def startup_input(selected=None):
     return path
 
 
+def _bvh_face_order(hierarchy_packet):
+    """Extract BVH leaf face order for BVH1, BVH2, or BVH3 without modifying game_banks."""
+    if isinstance(hierarchy_packet, (bytes, bytearray)) and len(hierarchy_packet) >= 64 and hierarchy_packet[:4] == b"BVH3":
+        faces, nodes = struct.unpack_from(">2I", hierarchy_packet, 12)
+        index_offset = 64 + nodes * 28
+        if faces and index_offset + faces * 2 <= len(hierarchy_packet):
+            return struct.unpack_from(f">{faces}H", hierarchy_packet, index_offset)
+        return None
+    return game_banks.bvh_face_order(hierarchy_packet)
+
+
 def prepare(map_id, packets, cancelled=lambda: False, *, force_banked=False, stream_end_page=None):
     """Return an aligned ROM image, verified inputs and runtime dimensions."""
     if type(map_id) is not int or not 0 <= map_id < 19:
@@ -80,17 +93,28 @@ def prepare(map_id, packets, cancelled=lambda: False, *, force_banked=False, str
         payload = packet.path.read_bytes()
         if len(payload) != length or sha(payload) != packet.sha256:
             raise inputs.InputError(f"Map {map_id} {name} packet hash differs from its conversion receipt")
-        if name == "world":
-            payload = game_maps_packets.compact_world(payload, cancelled)
-        elif name == "hierarchy":
-            payload = spatial.compact_bvh(payload, cancelled)
         payloads[name] = payload
+    face_order = game_banks.bvh_face_order(payloads.get("hierarchy"))
+    payloads["world"] = game_maps_packets.compact_world_wld9(
+        payloads["world"], payloads.get("textures"), cancelled=cancelled, face_order=face_order)
+    if payloads["hierarchy"][:4] == b"BVH3":
+        payloads["hierarchy"] = spatial.compact_bvh(payloads["hierarchy"], cancelled)
+    else:
+        payloads["hierarchy"] = spatial.attach_bvh3_culling(
+            payloads["hierarchy"], payloads["world"],
+            texture_packet=payloads.get("textures"), cancelled=cancelled)
     ui = payloads.get("ui")
+    first_person = payloads.get("first_person", b"")
+    sprite_bytes = struct.unpack_from(">I", first_person, 8)[0] if first_person.startswith(b"GSP") and len(first_person) >= 12 else 0
+    pink = sprite_bytes >= 12 and first_person[sprite_bytes:sprite_bytes + 4] == b"NLR2"
     if ui and ui[:4] in (b"GUI3", b"GUI4"):
-        first_person = payloads.get("first_person", b"")
-        sprite_bytes = struct.unpack_from(">I", first_person, 8)[0] if first_person.startswith(b"GSP") and len(first_person) >= 12 else 0
-        pink = sprite_bytes >= 12 and first_person[sprite_bytes:sprite_bytes + 4] == b"NLR2"
         payloads["ui"] = motion_tracker.bind_palette(ui, payloads.get("textures"), payloads.get("sky"), pink=pink)
+    if "muzzle_fx" in payloads:
+        payloads["muzzle_fx"] = muzzle_fx.bind_palette(payloads["muzzle_fx"], payloads.get("textures"),
+                                                       payloads.get("sky"), pink=pink, cancelled=cancelled)
+    if "grenade_fx" in payloads:
+        payloads["grenade_fx"] = world_fx.bind_palette(payloads["grenade_fx"], payloads.get("textures"),
+                                                     payloads.get("sky"), pink=pink, cancelled=cancelled)
     flat_end = DATA_OFFSET
     for payload in payloads.values():
         flat_end = ((flat_end + 3) & ~3) + len(payload)
@@ -100,7 +124,9 @@ def prepare(map_id, packets, cancelled=lambda: False, *, force_banked=False, str
     if banked:
         if "textures" not in payloads:
             raise CartridgeLimit("Banked maps require a complete texture packet")
-        texture_banks = game_banks.bank_textures(payloads["textures"], cancelled)
+        face_order = game_banks.bvh_face_order(payloads.get("hierarchy"))
+        texture_banks = game_banks.bank_textures(
+            payloads["textures"], cancelled, face_order=face_order, uniform_spread=2)
         payloads["textures"] = texture_banks.directory
         far_names = tuple(name for name in ("sprites", "first_person", "menu_ring", "muzzle_fx") if name in payloads)
         fixed_size = DATA_OFFSET
@@ -108,7 +134,8 @@ def prepare(map_id, packets, cancelled=lambda: False, *, force_banked=False, str
             if name not in far_names:
                 fixed_size = ((fixed_size + 3) & ~3) + len(payload)
         if fixed_size > game_banks.FIXED_BYTES and "actor_sprites" in payloads:
-            far_names = tuple(name for name in ("actor_sprites", "sprites", "muzzle_fx", "menu_ring") if name in payloads)
+            far_names = tuple(name for name in ("actor_sprites", "sprites", "first_person", "muzzle_fx", "menu_ring")
+                              if name in payloads)
         far_packets = tuple(payloads.pop(name) for name in far_names)
     world = payloads["world"]
     grouped = game_maps_packets.group_world(world, cancelled)
@@ -135,7 +162,9 @@ def prepare(map_id, packets, cancelled=lambda: False, *, force_banked=False, str
         image.extend(payload)
         directory.append((ASSETS[name], offset, length))
         verified[name] = {"sha256": packets[name].sha256, "bytes": length, "offset": offset}
-        if name == "hierarchy" or (name == "world" and payload[:4] in (b"WLD6", b"WLD7", b"WLD8")) or (name == "ui" and ui != payload):
+        if (name in ("hierarchy", "muzzle_fx", "grenade_fx") or
+                (name == "world" and payload[:4] in (b"WLD6", b"WLD7", b"WLD8", b"WLD9")) or
+                (name == "ui" and ui != payload)):
             verified[name]["source_sha256"] = packets[name].sha256
             verified[name]["sha256"] = sha(payload)
 
@@ -151,11 +180,16 @@ def prepare(map_id, packets, cancelled=lambda: False, *, force_banked=False, str
             directory.append((ASSETS[name] | 0x80000000, offset, len(payload)))
             verified[name] = {"sha256": packets[name].sha256, "bytes": len(payload), "offset": offset,
                               "page": offset // game_banks.PAGE_BYTES}
+            if name == "muzzle_fx":
+                verified[name]["source_sha256"] = packets[name].sha256
+                verified[name]["sha256"] = sha(payload)
         verified["textures"]["directory_sha256"] = sha(texture_banks.directory)
         verified["textures"]["charts_sha256"] = sha(texture_banks.charts)
         verified["textures"]["charts_bytes"] = len(texture_banks.charts)
     else:
         image.extend(bytes((-len(image)) % 0x20000))
+    if DIRECTORY_OFFSET + 20 + 12 * len(directory) > COLD_CODE_OFFSET:
+        raise CartridgeLimit("Asset directory overlaps fixed parser code")
     struct.pack_into(">4s4I", image, DIRECTORY_OFFSET, b"GCP1", 2 if banked else 1, len(image), map_id, len(directory))
     for i, entry in enumerate(directory):
         struct.pack_into(">3I", image, DIRECTORY_OFFSET + 20 + i * 12, *entry)
@@ -163,19 +197,47 @@ def prepare(map_id, packets, cancelled=lambda: False, *, force_banked=False, str
     scene = verified["world"]
     hierarchy = verified["hierarchy"]
     spawn = verified["spawns"]
-    for packet, minimum, magics in ((scene, 64, (b"WLD5", b"WLD6", b"WLD7", b"WLD8")), (hierarchy, 64, (b"BVH1", b"BVH2")),
+    for packet, minimum, magics in ((scene, 64, (b"WLD5", b"WLD6", b"WLD7", b"WLD8", b"WLD9")),
+                                    (hierarchy, 64, (b"BVH1", b"BVH2", b"BVH3")),
                                     (spawn, 16, (b"SPN1",))):
         if packet["bytes"] < minimum or image[packet["offset"]:packet["offset"] + 4] not in magics:
             raise inputs.InputError("World, hierarchy or spawn packet envelope is invalid")
     vertices, faces = struct.unpack_from(">2I", image, scene["offset"] + 12)
-    compact_world = image[scene["offset"] + 3] in b"678"
+    world_tag = image[scene["offset"] + 3]
+    compact_world = world_tag in b"6789"
+    per_vertex = 12 if world_tag == ord("9") else (16 if compact_world else 28)
     bvh_faces, nodes = struct.unpack_from(">2I", image, hierarchy["offset"] + 12)
     depth, = struct.unpack_from(">I", image, hierarchy["offset"] + 32)
     spawns, = struct.unpack_from(">I", image, spawn["offset"] + 12)
-    if not 0 < vertices <= (scene["bytes"] - 64) // (16 if compact_world else 28) or not 0 < faces <= (scene["bytes"] - 64) // 16:
+    if not 0 < vertices <= (scene["bytes"] - 64) // per_vertex or not 0 < faces <= (scene["bytes"] - 64) // 16:
         raise inputs.InputError("World packet counts exceed its storage")
-    compact = image[hierarchy["offset"] + 3] == ord("2")
-    bvh_size = 64 + nodes * (28 if compact else 32) + faces * (2 if compact else 4)
+    bvh_tag = image[hierarchy["offset"] + 3]
+    compact = bvh_tag in (ord("2"), ord("3"))
+    bvh_core = 64 + nodes * (28 if compact else 32) + faces * (2 if compact else 4)
+    if bvh_tag == ord("3"):
+        bvh_ver, = struct.unpack_from(">I", image, hierarchy["offset"] + 4)
+        if bvh_ver not in (2, 3):
+            raise inputs.InputError("Hierarchy BVH3 version is invalid")
+        cone_off, node_pvs_off, cluster_pvs_off, cluster_count = struct.unpack_from(
+            ">4I", image, hierarchy["offset"] + 36)
+        bvh_size = (bvh_core + 3) & ~3
+        if cone_off:
+            if cone_off != bvh_size:
+                raise inputs.InputError("Hierarchy BVH3 cone offset is invalid")
+            bvh_size = cone_off + nodes * 4
+        if cluster_count:
+            if node_pvs_off != bvh_size or cluster_pvs_off != node_pvs_off + nodes * 8:
+                raise inputs.InputError("Hierarchy BVH3 PVS offsets are invalid")
+            bvh_size = cluster_pvs_off + cluster_count * 8
+        elif node_pvs_off or cluster_pvs_off:
+            raise inputs.InputError("Hierarchy BVH3 PVS offsets must be zero when cluster_count is zero")
+        meta_off, = struct.unpack_from(">I", image, hierarchy["offset"] + 56)
+        if meta_off:
+            if meta_off != bvh_size:
+                raise inputs.InputError("Hierarchy BVH3 meta offset is invalid")
+            bvh_size = (meta_off + nodes * 2 + 3) & ~3
+    else:
+        bvh_size = bvh_core
     if bvh_faces != faces or not nodes or hierarchy["bytes"] != bvh_size or not 1 <= depth <= 32:
         raise inputs.InputError("Hierarchy packet dimensions are invalid")
     if not 1 <= spawns <= 256 or spawn["bytes"] != 16 + 32 * spawns:
@@ -205,7 +267,8 @@ def native_source_files():
     source_files.extend([render / "integrate.py", *(render / name for name in
                          ("vertex_cache.h", "gradient_divide.h", "projection_cache.h",
                           "frame_cache.h", "frame_cache.c", "frustum_support.h", "group_depth.h",
-                          "ordering.h", "near_bvh.h", "depth_quantization.h", "depth_tiles.h"))])
+                          "ordering.h", "near_bvh.h", "depth_quantization.h", "depth_tiles.h",
+                          "recip_lut.h"))])
     return sorted(source_files)
 
 
@@ -257,13 +320,14 @@ def link(map_id, packets, work, cancelled=lambda: False, *, force_banked=False,
     renderer_output = work / "renderer"
     renderer_features = ("cache", "gradient", "projection-cache", "small-spans", "row-hooks", "exact-fractions", "clip-reuse",
                          "unclipped-projection", "depth-rejection", "cached-outcodes", "device-divide",
-                         "edge-walk", "gradient-device", "fast-clamp", "frustum-support", "compact-bvh", "gameplay-render",
-                         "cached-depth-rejection", "near-first", "exact-depth-quantization", "reject-before-texture",
-                         "batch-world-hooks", "packed-clear", "multiply-expand4")
+                         "edge-walk", "fast-gradient", "fast-span-div", "fast-clamp", "frustum-support", "inherited-frustum",
+                         "compact-bvh", "gameplay-render", "cached-depth-rejection", "near-first", "near-first-high",
+                         "depth-tiles", "guard-band-clip", "backface-cull", "exact-depth-quantization", "reject-before-texture",
+                         "batch-world-hooks", "packed-clear", "multiply-expand4", "dual-core-bands")
     if banked:
         renderer_features += ("deferred-banks",)
     if dimensions["GAME_WORLD_COMPACT"]:
-        renderer_features += ("shared-world-positions", "grouped-depth-rejection")
+        renderer_features += ("shared-world-positions", "grouped-depth-rejection", "shared-group-depth")
     renderer = runpy.run_path(str(snapshot / "runtime/game_render/integrate.py"))
     replacements = {path.name: path for path in renderer["integrate"](
         saved_baseline, renderer_output, renderer_features)}
@@ -314,23 +378,55 @@ def link(map_id, packets, work, cancelled=lambda: False, *, force_banked=False,
             continue
         if unit.parent == saved_baseline:
             unit = replacements.get(unit.name, unit)
-        size_flags = ["-Os"] if (relative in ("runtime/game_ui/game_ui.c", "runtime/game_ui/waypoint.c", "game32x/main.c") or
+        size_flags = ["-Os"] if (relative in ("runtime/viewer_camera/viewer_camera.c",
+                                              "runtime/game_banks/banks.c", "runtime/src/registry.c",
+                                              "runtime/game_render/frame_cache.c",
+                                              "runtime/navigation_collision/navigation_collision.c",
+                                              "diagnostic-navigation-timer/baseline/culling.c",
+                                              "diagnostic-navigation-timer/baseline/input.c",
+                                              "diagnostic-navigation-timer/baseline/memory.c",
+                                              "diagnostic-navigation-timer/baseline/timer.c",
+                                              "runtime/divide/divide.c",
+                                              "game32x/main.c") or
+                                (relative.startswith("runtime/game_ui/") and relative != "runtime/game_ui/sprites.c") or
                                 relative.startswith("runtime/gameplay/") or
-                                unit.parent == renderer_output and unit.name in ("scene.c", "bvh.c") or
-                                streaming and relative.startswith("runtime/game_session/")) else []
+                                (relative.startswith("runtime/game_session/") and relative != "runtime/game_session/sky.c")) else []
         run(compiler, *flags, *size_flags, "-c", unit, "-o", obj)
         objects.append(obj)
     start = work / "start.o"
     entry = (saved_baseline / "start.s").read_text(encoding="utf-8")
     slave_branch = "slave_entry:\n        bra halt\n        nop\n"
-    if entry.count(slave_branch) != 1 or entry.count("halt:\n") != 1:
+    if entry.count(slave_branch) != 1 or entry.count("halt:\n") != 1 or entry.count("0x0603f000") != 3:
         raise inputs.InputError("Native startup template changed before slave audio integration")
+    # Reserve 12 KiB for Master (0x0603b000..0x0603e000) and 8 KiB for Slave (0x0603e000..0x06040000).
+    entry = entry.replace("0x0603f000", "0x0603e000")
+    slave_vec_src = (
+        "        .long slave_entry,0x06040000,slave_entry,0x06040000\n"
+        "        .rept 68\n"
+        "        .long halt\n"
+        "        .endr\n"
+    )
+    if entry.count(slave_vec_src) != 1:
+        raise inputs.InputError("Native startup template slave vector table changed before PWM IRQ integration")
+    # Vector 67 (IRL 6) handles the 32X Slave hardware PWM timer interrupt for zero-underrun 22.05 kHz audio.
+    entry = entry.replace(slave_vec_src, """slave_vectors:
+        .long slave_entry,0x06040000,slave_entry,0x06040000
+        .rept 63
+        .long halt
+        .endr
+        .long _game_audio_pwm_isr
+        .rept 4
+        .long halt
+        .endr
+""")
     entry = entry.replace(slave_branch, "slave_entry:\n        bra slave_audio\n        nop\n")
-    # Each SH-2 uses its own stack. The slave waits for the master to publish
-    # immutable audio addresses and the uncached queue before touching PWM.
+    # Each SH-2 uses its own stack and VBR. The slave waits for the master to publish
+    # immutable audio addresses and the uncached queue before enabling PWM IRQ.
     entry = entry.replace("halt:\n", """slave_audio:
         mov #0xf0,r0
         ldc r0,sr
+        mov.l slave_vbr,r0
+        ldc r0,vbr
         mov.l slave_stack,r15
         mov.l ccr,r1
         mov #0x11,r0
@@ -340,20 +436,25 @@ def link(map_id, packets, work, cancelled=lambda: False, *, force_banked=False,
         nop
 halt:
 """)
-    entry += "\n        .align 2\nslave_stack: .long 0x06040000\nslave_c: .long _game_audio_slave_entry\n"
+    entry += "\n        .align 2\nslave_vbr: .long slave_vectors\nslave_stack: .long 0x06040000\nslave_c: .long _game_audio_slave_entry\n"
     startup_source = work / "startup.s"
     startup_source.write_text(entry, encoding="ascii")
     run(sh / "sh-elf-as.exe", "--big", "--isa=sh2", "--small", startup_source, "-o", start)
     target = work / "target.elf"
     libgcc = compiler_root / "lib/gcc/sh-elf/15.2.0/libgcc.a"
-    run(sh / "sh-elf-ld.exe", "-EB", "--gc-sections", "-T", saved_baseline / "sh2.ld",
+    run(sh / "sh-elf-ld.exe", "-EB", "--gc-sections", "-T", snapshot / "game32x/cartridge.ld",
         start, *objects, libgcc, "-Map", work / "target.map", "-o", target)
     nm = compiler_root / "bin/sh-elf-nm.exe"
     if run(nm, "-u", target).strip():
         raise inputs.InputError("Native game has unresolved symbols")
     symbols = {parts[2]: int(parts[0], 16) for line in run(nm, "-n", target).splitlines()
                if len(parts := line.split()) == 3}
-    run(sh / "sh-elf-objcopy.exe", "-O", "binary", target, work / "target.bin")
+    run(sh / "sh-elf-objcopy.exe", "-O", "binary", "--only-section=.text", target, work / "target.bin")
+    run(sh / "sh-elf-objcopy.exe", "-O", "binary", "--only-section=.romtext", target, work / "cold.bin")
+    cold = (work / "cold.bin").read_bytes()
+    if not cold or len(cold) > DATA_OFFSET - COLD_CODE_OFFSET or any(image[COLD_CODE_OFFSET:DATA_OFFSET]):
+        raise CartridgeLimit("Invalid fixed parser slot")
+    image[COLD_CODE_OFFSET:COLD_CODE_OFFSET + len(cold)] = cold
     host_source = saved_baseline / "host.s"
     bank_host = snapshot / "runtime/game_banks"
     if banked:
@@ -380,7 +481,7 @@ halt:
     struct.pack_into(">I", image, 0x1A4, len(image) - 1)
     for offset, size, value in ((0x120, 48, b"HCE+PC-SG32X DEVELOPMENT"),
                                 (0x150, 48, b"HCE+PC-SG32X DEVELOPMENT"),
-                                (0x180, 14, b"GM GAME-0068"), (0x3C0, 16, b"HCE32X GAME")):
+                                (0x180, 14, f"GM GAME-{BUILD_VERSION:04d}".encode("ascii")), (0x3C0, 16, b"HCE32X GAME")):
         image[offset:offset + size] = value.ljust(size, b" ")
     checksum = sum(struct.unpack_from(f">{(len(image) - 512) // 2}H", image, 512)) & 65535
     struct.pack_into(">H", image, 0x18E, checksum)
@@ -396,6 +497,7 @@ halt:
                "renderer_features": renderer_features,
                "runtime_startup_sha256": sha(startup_source.read_bytes()),
                "renderer_files": {path.name: sha(path.read_bytes()) for path in sorted(renderer_output.iterdir())},
+               "cold_code_offset": COLD_CODE_OFFSET, "cold_code_bytes": len(cold), "cold_code_sha256": sha(cold),
                "program_bytes": len(program), "static_ram_end": symbols["__bss_end"] - 0x06000000,
                "mapper": "SSF" if banked else "unbanked", "host_source_sha256": sha(host_source.read_bytes()),
                "scope": ("All-map EverDrive launcher candidate. Runtime validation is separate." if streaming else

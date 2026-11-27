@@ -47,7 +47,7 @@ static int32_t ladder_feet(const GameMotion *motion, const int32_t eye[3])
 static bool ladder_reachable(const GameMotion *motion, const int32_t eye[3], const GameLadderContact *contact)
 {
     /* Reach across the ladder gap only through known space. */
-    const int32_t guard = 4096;
+    const int32_t guard = 10240;
     int32_t reach = contact->distance_q16 - guard;
     if (reach <= (int32_t)motion->radius) return true;
     int32_t body[3], target[3];
@@ -61,30 +61,37 @@ static bool ladder_reachable(const GameMotion *motion, const int32_t eye[3], con
 static bool ladder_exit(const GameMotion *motion, int32_t eye[3],
                         const GameLadderContact *contact, int32_t step)
 {
-    /* Prefer crossing the lip, then adjacent landings on either side. */
+    /* Prefer crossing the lip, then adjacent landings on either side.
+       Try both current elevation and a small step-up over top-lip curbs. */
     int32_t x = contact->normal_x, y = contact->normal_y;
     const int32_t directions[][2] = {{-x, -y}, {-y, x}, {y, -x}, {x, y}};
     int32_t feet = ladder_feet(motion, eye);
-    if (feet < contact->upper_feet_q16 - 65536) return false;
-    for (unsigned i = 0; i < sizeof(directions) / sizeof(*directions); ++i) {
-        int32_t target[3] = {eye[0], eye[1], eye[2]};
-        int32_t dx = (int32_t)((int64_t)directions[i][0] * step >> 14);
-        int32_t dy = (int32_t)((int64_t)directions[i][1] * step >> 14);
-        target[0] += dx * 6;
-        target[1] += dy * 6;
-        if (!clear(motion, eye, target)) continue;
-        int32_t below[3] = {target[0], target[1], target[2] - 32768};
-        NavCollisionHit support;
-        if (!sweep(motion, target, below, &support) || !support.blocked || support.initial_overlap)
-            continue;
-        GameLadderContact landing;
-        if (game_ladder_contact(&motion->ladders, target, feet, motion->radius, &landing) &&
-            landing.upper_feet_q16 == contact->upper_feet_q16 &&
-            landing.distance_q16 <= contact->distance_q16)
-            continue;
-        eye[0] += dx;
-        eye[1] += dy;
-        return true;
+    if (feet < contact->upper_feet_q16 - 49152) return false;
+    static const int32_t lifts[3] = {0, 12288, 24576};
+    for (unsigned l = 0; l < 3u; ++l) {
+        int32_t base[3] = {eye[0], eye[1], eye[2] + lifts[l]};
+        if (lifts[l] && !clear(motion, eye, base)) continue;
+        for (unsigned i = 0; i < sizeof(directions) / sizeof(*directions); ++i) {
+            int32_t target[3] = {base[0], base[1], base[2]};
+            int32_t dx = (int32_t)((int64_t)directions[i][0] * step >> 14);
+            int32_t dy = (int32_t)((int64_t)directions[i][1] * step >> 14);
+            target[0] += dx * 6;
+            target[1] += dy * 6;
+            if (!clear(motion, base, target)) continue;
+            int32_t below[3] = {target[0], target[1], target[2] - 49152};
+            NavCollisionHit support;
+            if (!sweep(motion, target, below, &support) || !support.blocked || support.initial_overlap)
+                continue;
+            GameLadderContact landing;
+            if (game_ladder_contact(&motion->ladders, target, feet + lifts[l], motion->radius, &landing) &&
+                landing.upper_feet_q16 == contact->upper_feet_q16 &&
+                landing.distance_q16 <= contact->distance_q16)
+                continue;
+            eye[0] += dx * 2;
+            eye[1] += dy * 2;
+            eye[2] = base[2];
+            return true;
+        }
     }
     return false;
 }
@@ -98,24 +105,28 @@ static bool ladder_move(const GameMotion *motion, ViewerFlightState *next, const
         !ladder_reachable(motion, eye, &contact))
         return false;
     int32_t step = (int32_t)((int64_t)motion->rates.linear_q16_per_second * motion->step_time_q16 >> 16);
-    int32_t rise = (int32_t)(2 * motion->step_time_q16);
+    /* Ladders act as smooth lifts by default: touching a ladder lifts smoothly upward
+       unless backing away; classic mode requires facing the ladder. */
+    int32_t rise = (int32_t)(3 * motion->step_time_q16);
     if (motion->ladder_mode == GAME_LADDER_CLASSIC) {
         const int32_t *forward = &next->current.basis[6];
         int64_t facing = (int64_t)forward[0] * contact.normal_x + (int64_t)forward[1] * contact.normal_y;
         if (facing > (INT64_C(1) << 43)) return false;
         rise = command->forward * step;
+    } else if (command->forward < 0) {
+        rise = -rise;
     }
     if (!rise) return true;
     int32_t target[3] = {eye[0], eye[1], eye[2] + rise};
     if (rise < 0 && feet + rise < contact.lower_feet_q16) return false;
     bool vertical_clear = clear(motion, eye, target);
-    if (rise > 0 && (feet >= contact.upper_feet_q16 || !vertical_clear)) {
+    if (rise > 0 && (feet >= contact.upper_feet_q16 - 16384 || !vertical_clear)) {
         if (ladder_exit(motion, eye, &contact, step)) return true;
         if (feet >= contact.upper_feet_q16 + 4096) return true;
         if (!vertical_clear) {
             /* Search the immediate climb gap for clearance around a lip. */
             int32_t x = contact.normal_x, y = contact.normal_y;
-            const int32_t directions[][2] = {{x, y}, {-y, x}, {y, -x}};
+            const int32_t directions[][2] = {{-x, -y}, {x, y}, {-y, x}, {y, -x}};
             for (unsigned i = 0; i < sizeof(directions) / sizeof(*directions); ++i) {
                 target[0] = eye[0] + (int32_t)((int64_t)directions[i][0] * step >> 14);
                 target[1] = eye[1] + (int32_t)((int64_t)directions[i][1] * step >> 14);
@@ -147,6 +158,9 @@ static bool spawn_camera(const uint8_t *record, ViewCamera *out)
     return viewer_flight_step(&state, &command, &rates, 0, out) == VIEWER_FLIGHT_OK;
 }
 
+#if defined(__sh__) && defined(__GNUC__) && !defined(__clang__)
+__attribute__((optimize("Os")))
+#endif
 bool game_spawns_open_mode(const uint8_t *data, uint32_t bytes, const GameMotion *motion,
                            ViewCamera *cameras, uint16_t capacity, uint16_t *count, uint8_t *ctf_teams,
                            unsigned mode)
@@ -154,13 +168,14 @@ bool game_spawns_open_mode(const uint8_t *data, uint32_t bytes, const GameMotion
     uint32_t records;
     uint16_t used = 0;
     if (!data || !motion || !cameras || !count || bytes < 16 ||
-        mode > MATCH_ODDBALL || (mode == MATCH_CTF && !ctf_teams) ||
+        mode > MATCH_KOTH || (mode == MATCH_CTF && !ctf_teams) ||
         read_be32(data) != UINT32_C(0x53504e31) || read_be32(data + 4) != 1 ||
         read_be32(data + 8) != bytes || (bytes - 16) % 32)
         return false;
     records = read_be32(data + 12);
     if (records != (bytes - 16) / 32 || records > capacity) return false;
-    unsigned source_mode = mode == MATCH_SLAYER ? 2u : mode == MATCH_CTF ? 1u : 3u;
+    unsigned source_mode = mode == MATCH_SLAYER ? 2u : mode == MATCH_CTF ? 1u :
+                           mode == MATCH_ODDBALL ? 3u : 4u;
     for (uint32_t i = 0; i < records; ++i) {
         const uint8_t *record = data + 16 + 32 * i;
         bool eligible = false;
@@ -191,10 +206,91 @@ bool game_spawns_open(const uint8_t *data, uint32_t bytes, const GameMotion *mot
                                  ctf_teams ? MATCH_CTF : MATCH_SLAYER);
 }
 
-bool game_motion_move(void *context, ViewerFlightState *flight,
-                      const ViewerFlightCommand *command)
+static bool sweep_crouch(const GameMotion *motion, const int32_t start[3], const int32_t end[3],
+                         bool crouched, NavCollisionHit *hit);
+
+static bool try_step_incline(const GameMotion *motion, const int32_t start[3],
+                             const int32_t goal[3], int32_t lift, bool crouched, int32_t out[3])
+{
+    /* Test forward clearance at lifted height FIRST so solid vertical walls reject in 1 sweep
+       instead of burning an upward sweep before discovering it is a tall wall. */
+    enum { SKIN_Q16 = 256 };
+    NavCollisionHit up_hit, fwd_hit, dn_hit;
+    int32_t lifted[3] = {start[0], start[1], start[2] + lift};
+    int32_t moved[3] = {goal[0], goal[1], lifted[2]};
+    if (!sweep_crouch(motion, lifted, moved, crouched, &fwd_hit)) return false;
+    if (fwd_hit.blocked && fwd_hit.initial_overlap && lift > 19661) {
+        /* Low ceiling / doorway ramp: retry once at half lift before rejecting. */
+        lift >>= 1;
+        lifted[2] = start[2] + lift;
+        moved[2] = lifted[2];
+        if (!sweep_crouch(motion, lifted, moved, crouched, &fwd_hit)) return false;
+    }
+    if (fwd_hit.blocked) {
+        if (fwd_hit.initial_overlap || fwd_hit.fraction_q16 <= 4096u) return false;
+        uint32_t frac = fwd_hit.fraction_q16 - 512u;
+        moved[0] = lifted[0] + (int32_t)(((int64_t)(goal[0] - lifted[0]) * frac) >> 16);
+        moved[1] = lifted[1] + (int32_t)(((int64_t)(goal[1] - lifted[1]) * frac) >> 16);
+    }
+    if (!sweep_crouch(motion, start, lifted, crouched, &up_hit)) return false;
+    if (up_hit.blocked && !up_hit.initial_overlap) return false;
+    /* Lifted position is already proven clear at t=0 by !fwd_hit.initial_overlap above. */
+    int32_t settle[3] = {moved[0], moved[1], moved[2] - lift - 2048};
+    if (!sweep_crouch(motion, moved, settle, crouched, &dn_hit)) return false;
+    if (dn_hit.blocked) {
+        if (dn_hit.initial_overlap) return false;
+        int32_t drop = (int32_t)(((uint64_t)(uint32_t)(lift + 2048) * dn_hit.fraction_q16) >> 16);
+        if (drop > SKIN_Q16) moved[2] -= drop - SKIN_Q16;
+    } else {
+        moved[2] = start[2];
+    }
+    out[0] = moved[0];
+    out[1] = moved[1];
+    out[2] = moved[2];
+    return true;
+}
+
+#if defined(__sh__) && defined(__GNUC__) && !defined(__clang__)
+__attribute__((noinline))
+#endif
+static bool try_wall_slide(const GameMotion *motion, const int32_t base[3],
+                           const int32_t slide[3], bool crouched, int32_t out[3])
+{
+    NavCollisionHit slide_hit;
+    if (!sweep_crouch(motion, base, slide, crouched, &slide_hit)) return false;
+    if (!slide_hit.blocked) {
+        out[0] = slide[0];
+        out[1] = slide[1];
+        out[2] = slide[2];
+        return true;
+    }
+    if (!slide_hit.initial_overlap && slide_hit.fraction_q16 > 1024u) {
+        uint32_t frac = slide_hit.fraction_q16 - 256u;
+        out[0] = base[0] + (int32_t)(((int64_t)(slide[0] - base[0]) * frac) >> 16);
+        out[1] = base[1] + (int32_t)(((int64_t)(slide[1] - base[1]) * frac) >> 16);
+        out[2] = base[2];
+        return true;
+    }
+    return false;
+}
+
+void game_motion_set_turn_rate(void *context, uint32_t angular_turn32)
+{
+    GameMotion *motion = context;
+    if (motion) motion->active_angular_turn32 = angular_turn32;
+}
+
+bool game_motion_move_crouched(void *context, ViewerFlightState *flight,
+                               const ViewerFlightCommand *command, bool crouched)
 {
     const GameMotion *motion = context;
+    ViewerFlightRates rates = motion->rates;
+    uint32_t step_time = motion->step_time_q16;
+    if (motion->active_angular_turn32 == 1u) {
+        if (step_time <= 32768u) step_time <<= 1;
+    } else if (motion->active_angular_turn32) {
+        rates.angular_turn32_per_second = motion->active_angular_turn32;
+    }
     ViewerFlightState next = *flight;
     ViewCamera view;
     NavCollisionHit hit;
@@ -206,13 +302,74 @@ bool game_motion_move(void *context, ViewerFlightState *flight,
     if (yaw_changed) {
         next.pitch_turn32 = 0;
         yaw_move.pitch = 0;
-        if (viewer_flight_step(&next, &yaw_move, &motion->rates, motion->step_time_q16,
+        if (viewer_flight_step(&next, &yaw_move, &rates, step_time,
                                &view) != VIEWER_FLIGHT_OK)
             return false;
         if (command->forward || command->strafe) {
-            if (!sweep(motion, flight->current.position, view.position, &hit)) return false;
+            const int32_t *orig = flight->current.position;
+            if (!sweep_crouch(motion, orig, view.position, crouched, &hit)) return false;
             if (hit.blocked) {
-                for (unsigned i = 0; i < 3; ++i) next.current.position[i] = flight->current.position[i];
+                int32_t resolved[3] = {orig[0], orig[1], orig[2]};
+                int32_t normal_q30[3] = {0, 0, 0};
+                uint8_t mat = nav_collision_material(motion->tree, &hit, normal_q30);
+                /* Check hit plane normal FIRST (zero extra BSP sweeps!):
+                   - Sloped incline (nz > 0.20): 1 lifted step-up (24576 = 0.375u, half-lift on low ceiling).
+                   - Vertical face (nz <= 0.20): glancing wall hits slide along tangent in 1 sweep;
+                     head-on stair risers / doorway sills try step-up FIRST so zero-length slides
+                     never snag on stairs or curbs! */
+                bool tried_step = hit.initial_overlap || (mat != UINT8_MAX && normal_q30[2] > 214748365);
+                if (tried_step &&
+                    try_step_incline(motion, orig, view.position, 24576, crouched, resolved)) {
+                    next.current.position[0] = resolved[0];
+                    next.current.position[1] = resolved[1];
+                    next.current.position[2] = resolved[2];
+                } else {
+                    int32_t base[3] = {orig[0], orig[1], orig[2]};
+                    if (!hit.initial_overlap && hit.fraction_q16 > 512u) {
+                        uint32_t frac = hit.fraction_q16 - 256u;
+                        base[0] = orig[0] + (int32_t)(((int64_t)(view.position[0] - orig[0]) * frac) >> 16);
+                        base[1] = orig[1] + (int32_t)(((int64_t)(view.position[1] - orig[1]) * frac) >> 16);
+                    }
+                    int32_t rem_x = view.position[0] - base[0];
+                    int32_t rem_y = view.position[1] - base[1];
+                    int32_t rem_mag = (rem_x < 0 ? -rem_x : rem_x) + (rem_y < 0 ? -rem_y : rem_y);
+                    int64_t hlen2 = (int64_t)normal_q30[0] * normal_q30[0] +
+                                    (int64_t)normal_q30[1] * normal_q30[1];
+                    bool have_slide = false, slid = false;
+                    int32_t slide[3] = {base[0], base[1], base[2]};
+                    int32_t slide_mag = 0;
+                    if (mat != UINT8_MAX && hlen2 > (INT64_C(1) << 52)) {
+                        int64_t dot = ((int64_t)rem_x * normal_q30[0] + (int64_t)rem_y * normal_q30[1]) >> 30;
+                        int32_t sdx = rem_x, sdy = rem_y;
+                        if (dot < 0) {
+                            sdx -= (int32_t)((dot * normal_q30[0]) >> 30);
+                            sdy -= (int32_t)((dot * normal_q30[1]) >> 30);
+                        }
+                        /* Tiny 64 Q16 outward skin nudge prevents re-colliding with the same plane. */
+                        slide[0] = base[0] + sdx + (normal_q30[0] >> 24);
+                        slide[1] = base[1] + sdy + (normal_q30[1] >> 24);
+                        slide_mag = (sdx < 0 ? -sdx : sdx) + (sdy < 0 ? -sdy : sdy);
+                        have_slide = slide_mag > 256;
+                    }
+                    if (have_slide && slide_mag >= (rem_mag >> 1)) {
+                        slid = try_wall_slide(motion, base, slide, crouched, resolved);
+                        if (!slid && !tried_step)
+                            slid = try_step_incline(motion, orig, view.position, 12288, crouched, resolved);
+                    } else {
+                        if (!tried_step)
+                            slid = try_step_incline(motion, orig, view.position, 19661, crouched, resolved);
+                        if (!slid && have_slide)
+                            slid = try_wall_slide(motion, base, slide, crouched, resolved);
+                    }
+                    if (!slid) {
+                        resolved[0] = base[0];
+                        resolved[1] = base[1];
+                        resolved[2] = base[2];
+                    }
+                    next.current.position[0] = resolved[0];
+                    next.current.position[1] = resolved[1];
+                    next.current.position[2] = resolved[2];
+                }
             }
         }
     }
@@ -231,7 +388,7 @@ bool game_motion_move(void *context, ViewerFlightState *flight,
         }
     }
     bool on_ladder = motion->ladders.count && ladder_move(motion, &next, command);
-    if (motion->settle_q16 && !on_ladder) {
+    if (motion->settle_q16 && !on_ladder && !motion->vertical_physics) {
         int32_t floor[3] = {next.current.position[0], next.current.position[1], next.current.position[2]};
         int64_t end_z = (int64_t)floor[2] - motion->settle_q16;
         if (end_z < INT32_MIN) return false;
@@ -246,7 +403,7 @@ bool game_motion_move(void *context, ViewerFlightState *flight,
     if (command->pitch || (yaw_changed && pitch)) {
         next.pitch_turn32 = pitch;
         pitch_only.pitch = command->pitch;
-        if (viewer_flight_step(&next, &pitch_only, &motion->rates, motion->step_time_q16,
+        if (viewer_flight_step(&next, &pitch_only, &rates, step_time,
                                &view) != VIEWER_FLIGHT_OK)
             return false;
     }
@@ -254,24 +411,136 @@ bool game_motion_move(void *context, ViewerFlightState *flight,
     return true;
 }
 
-bool game_motion_blocked(void *context, const int32_t start[3], const int32_t end[3])
+bool game_motion_move(void *context, ViewerFlightState *flight,
+                      const ViewerFlightCommand *command)
+{
+    return game_motion_move_crouched(context, flight, command, false);
+}
+
+bool game_motion_can_stand(void *context, const int32_t raised_eye[3])
 {
     const GameMotion *motion = context;
     NavCollisionHit hit;
-    return nav_collision_sweep(motion->tree, start, end, 0, 0, &hit) != NAV_COLLISION_OK || hit.blocked;
+    return motion && raised_eye && sweep(motion, raised_eye, raised_eye, &hit) && !hit.blocked;
+}
+
+static bool sweep_crouch(const GameMotion *motion, const int32_t start[3], const int32_t end[3],
+                         bool crouched, NavCollisionHit *hit)
+{
+    int32_t a[3], b[3];
+    uint32_t half_seg = motion->half_segment;
+    uint32_t eye_drop = motion->eye_to_center;
+    if (crouched) {
+        uint32_t shrink = half_seg > 8848u ? 8848u : half_seg >> 1;
+        half_seg -= shrink;
+        if (eye_drop > shrink) eye_drop -= shrink;
+    }
+    int64_t za = (int64_t)start[2] - eye_drop, zb = (int64_t)end[2] - eye_drop;
+    if (za < INT32_MIN || zb < INT32_MIN) return false;
+    a[0] = start[0]; a[1] = start[1]; a[2] = (int32_t)za;
+    b[0] = end[0]; b[1] = end[1]; b[2] = (int32_t)zb;
+    return nav_collision_sweep(motion->tree, a, b, motion->radius, half_seg, hit) == NAV_COLLISION_OK;
+}
+
+bool game_motion_vertical(void *context, int32_t position[3], int32_t *vz_q16,
+                          bool jump, bool crouched, uint8_t *grounded, int32_t *land_speed_q16)
+{
+    enum { JUMP_VEL_Q16 = 8567, GRAVITY_Q16 = 659, TERMINAL_VEL_Q16 = -32768,
+           FLOOR_PROBE_Q16 = 512, FLOOR_SNAP_Q16 = 16384 };
+    const GameMotion *motion = context;
+    NavCollisionHit hit;
+    if (!motion || !position || !vz_q16 || !grounded || !land_speed_q16) return false;
+    *land_speed_q16 = 0;
+    if (motion->ladders.count) {
+        GameLadderContact contact;
+        if (game_ladder_contact(&motion->ladders, position, ladder_feet(motion, position), motion->radius, &contact) &&
+            ladder_reachable(motion, position, &contact)) {
+            *vz_q16 = 0;
+            *grounded = 1;
+            return true;
+        }
+    }
+    if (jump && *grounded) {
+        *vz_q16 = JUMP_VEL_Q16;
+        *grounded = 0;
+    }
+    if (*vz_q16 > 0) {
+        int32_t target[3] = {position[0], position[1], position[2] + *vz_q16};
+        if (!sweep_crouch(motion, position, target, crouched, &hit)) return false;
+        if (!hit.blocked) {
+            position[2] = target[2];
+        } else {
+            if (!hit.initial_overlap) {
+                int32_t rise = (int32_t)(((uint64_t)(uint32_t)*vz_q16 * hit.fraction_q16) >> 16);
+                if (rise > 16) position[2] += rise - 16;
+            }
+            *vz_q16 = 0;
+        }
+        *vz_q16 -= GRAVITY_Q16;
+        *grounded = 0;
+        return true;
+    }
+    int32_t dz = *vz_q16 < 0 ? *vz_q16 : (*grounded ? -FLOOR_SNAP_Q16 : -FLOOR_PROBE_Q16);
+    int64_t end_z = (int64_t)position[2] + dz;
+    if (end_z < INT32_MIN) return false;
+    int32_t target[3] = {position[0], position[1], (int32_t)end_z};
+    if (!sweep_crouch(motion, position, target, crouched, &hit)) return false;
+    if (hit.blocked) {
+        if (!hit.initial_overlap) {
+            uint32_t span = (uint32_t)(-dz);
+            int32_t drop = (int32_t)(((uint64_t)span * hit.fraction_q16) >> 16);
+            if (drop > 256) position[2] -= drop - 256;
+            if (!*grounded && *vz_q16 < 0) *land_speed_q16 = -(*vz_q16);
+        } else {
+            int32_t nudge[3] = {position[0], position[1], position[2] + 512};
+            NavCollisionHit unstick;
+            if (sweep_crouch(motion, nudge, nudge, crouched, &unstick) && !unstick.blocked)
+                position[2] = nudge[2];
+        }
+        *vz_q16 = 0;
+        *grounded = 1;
+    } else {
+        if (*vz_q16 < 0) position[2] = target[2];
+        *grounded = 0;
+        *vz_q16 -= GRAVITY_Q16;
+        if (*vz_q16 < TERMINAL_VEL_Q16) *vz_q16 = TERMINAL_VEL_Q16;
+    }
+    return true;
+}
+
+bool game_motion_blocked(void *context, const int32_t start[3], const int32_t end[3])
+{
+    const GameMotion *motion = context;
+    return !motion || !nav_collision_los_clear(motion->tree, start, end);
+}
+
+static bool projectile_contact(const NavCollision *tree, const int32_t start[3], const int32_t end[3],
+                               int32_t hit[3], NavCollisionHit *contact)
+{
+    if (nav_collision_sweep(tree, start, end, 0, 0, contact) != NAV_COLLISION_OK) return true;
+    if (!contact->blocked) return false;
+    /* The interval begins at the conservative hull. Stop a fraction short so
+       that splash visibility starts outside the blocked interval. */
+    uint32_t fraction = contact->fraction_q16 ? contact->fraction_q16 - 1u : 0;
+    for (unsigned i = 0; i < 3; ++i)
+        hit[i] = start[i] + (int32_t)(((int64_t)(end[i] - start[i]) * fraction) >> 16);
+    return true;
 }
 
 bool game_motion_projectile_contact(void *context, const int32_t start[3], const int32_t end[3], int32_t hit[3])
 {
     const GameMotion *motion = context;
     NavCollisionHit contact;
-    if (nav_collision_sweep(motion->tree, start, end, 0, 0, &contact) != NAV_COLLISION_OK) return true;
-    if (!contact.blocked) return false;
-    /* The interval begins at the conservative hull. Stop a fraction short so
-       that splash visibility starts outside the blocked interval. */
-    uint32_t fraction = contact.fraction_q16 ? contact.fraction_q16 - 1u : 0;
-    for (unsigned i = 0; i < 3; ++i)
-        hit[i] = start[i] + (int32_t)((int64_t)(end[i] - start[i]) * fraction / 65536);
+    return projectile_contact(motion->tree, start, end, hit, &contact);
+}
+
+bool game_motion_grenade_contact(void *context, const int32_t start[3], const int32_t end[3],
+                                 MatchGrenadeContact *hit)
+{
+    const GameMotion *motion = context;
+    NavCollisionHit contact = {0};
+    if (!projectile_contact(motion->tree, start, end, hit->position, &contact)) return false;
+    hit->material = nav_collision_material(motion->tree, &contact, hit->normal_q30);
     return true;
 }
 

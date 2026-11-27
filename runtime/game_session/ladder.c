@@ -6,9 +6,9 @@ enum {
     LADDER_LIMIT = 64,
     LADDER_MAX_POINTS = 6,
     LADDER_COORD_LIMIT = 134217728,
-    LADDER_HORIZONTAL_MARGIN_Q8 = 13,
-    LADDER_VERTICAL_MARGIN_Q8 = 26,
-    LADDER_REACH_Q16 = 22938
+    LADDER_HORIZONTAL_MARGIN_Q8 = 26,
+    LADDER_VERTICAL_MARGIN_Q8 = 44,
+    LADDER_REACH_Q16 = 32768
 };
 
 static unsigned u16(const uint8_t *p)
@@ -69,6 +69,9 @@ static bool valid_row(const uint8_t *row)
     return true;
 }
 
+#if defined(__sh__) && defined(__GNUC__) && !defined(__clang__)
+__attribute__((optimize("Os")))
+#endif
 bool game_ladders_open(const uint8_t *data, uint32_t bytes, GameLadders *out)
 {
     if (!data || !out || bytes < LADDER_HEADER ||

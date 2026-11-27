@@ -35,7 +35,7 @@ static unsigned arrow_art(int x, int y)
 GameUiWaypoint game_ui_place_waypoint(unsigned kind, int x, int y, int projectable, int occluded,
                                      unsigned width, unsigned height, unsigned distance_tenths)
 {
-    if (kind < GAME_UI_GOAL_HOME || kind > GAME_UI_GOAL_BALL ||
+    if (kind < GAME_UI_GOAL_HOME || kind > GAME_UI_GOAL_HILL ||
         width > 320 || height > 224 || width < 24 || height < 24)
         return (GameUiWaypoint){0};
 
@@ -49,7 +49,8 @@ GameUiWaypoint game_ui_place_waypoint(unsigned kind, int x, int y, int projectab
     int dx = x * 64 / (int)rx;
     int dy = y * 64 / (int)ry;
     unsigned distance = (unsigned)(dx * dx) + (unsigned)(dy * dy);
-    unsigned art = occluded ? GAME_UI_WAYPOINT_FRAMES : GAME_UI_WAYPOINT_ARROWS + kind;
+    unsigned sprite_kind = kind == GAME_UI_GOAL_HILL ? GAME_UI_GOAL_HOME : kind;
+    unsigned art = occluded ? GAME_UI_WAYPOINT_FRAMES : GAME_UI_WAYPOINT_ARROWS + sprite_kind;
     if (!projectable || distance >= 64u * 64u) {
         if (!distance) {
             y = (int)ry;

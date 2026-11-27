@@ -14,10 +14,10 @@ LOOKUP_BYTES = 16 * 256
 PACKET_BYTES = ART_BYTES + LOOKUP_BYTES
 
 
-def bake(document, schemas, unit, interface, external, cancelled):
+def bake(document, schemas, unit, interface, hud, external, cancelled):
     from PIL import Image, ImageChops
 
-    from .game_ui import _dependency, _field, _sequence_image
+    from .game_ui import _color, _dependency, _field, _sequence_image
 
     evidence = {}
     layers = []
@@ -29,10 +29,12 @@ def bake(document, schemas, unit, interface, external, cancelled):
         image, receipt = _sequence_image(document, schemas, bitmap, sequence, external, cancelled)
         if image.size != (64, 64):
             raise inputs.InputError("Tracker source layers require the compiled 64-pixel viewport")
-        # The compact indexed HUD needs more contrast across the world palettes.
-        alpha_gain = 105 / 40 if name == "background" else 230 / 160
+        # The compact 256-color indexed HUD needs vibrant Halo CE blue contrast across dark/warm world palettes.
+        alpha_gain = 4.8 if name == "background" else 1.8
         opacity = min(255, round(tint[0] * alpha_gain))
-        layer = Image.new("RGBA", image.size, (*tint[1:], 0))
+        base_rgb = (28, 92, 184) if name == "background" else (90, 182, 255)
+        lifted = tuple(max(base_rgb[c], tint[1 + c]) for c in range(3))
+        layer = Image.new("RGBA", image.size, (*lifted, 0))
         layer.putalpha(image.getchannel("A").point(lambda value: (value * opacity + 127) // 255))
         layers.append(layer)
         evidence[name] = {**receipt, "argb": tint.hex(), "target_opacity": opacity}
@@ -47,12 +49,12 @@ def bake(document, schemas, unit, interface, external, cancelled):
         evidence[name] = receipt
     sweep, mask = sweep_sources
     intensity = ImageChops.multiply(sweep.convert("L"), sweep.getchannel("A"))
-    background = Image.alpha_composite(*layers)
+    background, foreground = layers
     center = tuple(_field(unit.fields, "motion sensor center anchor offset")["values"])
     if any(not 0 <= value < 64 for value in center):
         raise inputs.InputError("Tracker center is outside its source viewport")
     frames = Image.new("RGBA", (SIZE, SIZE * PHASES))
-    sweep_tint = (117, 186, 255)
+    sweep_tint = _color(_field(hud.fields, "icon color")["values"][1:])
     for phase in range(PHASES):
         time = (phase + 0.5) * SWEEP_TICKS / (30 * PHASES)
         scale = 1 / ((time + 0.0625) * 1.1) if time < 2.0375 else 0.4
@@ -62,9 +64,9 @@ def bake(document, schemas, unit, interface, external, cancelled):
                                    (scale, 0, offset_x, 0, scale, offset_y),
                                    Image.Resampling.BILINEAR, fillcolor=0)
         sweep_image = Image.new("RGBA", (64, 64), (*sweep_tint, 0))
-        sweep_image.putalpha(ImageChops.multiply(ring, mask.getchannel("A")).point(lambda value: min(255, 2 * value)))
-        frame = Image.alpha_composite(background, sweep_image)
-        frames.paste(frame.resize((SIZE, SIZE), Image.Resampling.LANCZOS), (0, phase * SIZE))
+        sweep_image.putalpha(ImageChops.multiply(ring, mask.getchannel("A")).point(lambda value: min(255, 3 * value)))
+        frame = Image.alpha_composite(Image.alpha_composite(background, sweep_image), foreground)
+        frames.paste(frame.resize((SIZE, SIZE), Image.Resampling.BOX), (0, phase * SIZE))
 
     indexed = frames.quantize(colors=15, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
     rgba = indexed.getpalette("RGBA")
@@ -81,14 +83,14 @@ def bake(document, schemas, unit, interface, external, cancelled):
     if len(palette) > 16:
         raise inputs.InputError("Tracker alpha palette lacks a transparent entry")
     palette.extend([(0, 0, 0, 0)] * (16 - len(palette)))
-    art = (b"RDR2" + bytes(channel for color in palette for channel in color) +
+    art = (b"RDR3" + bytes(channel for color in palette for channel in color) +
            bytes(remap[a] << 4 | remap[b] for a, b in zip(pixels[::2], pixels[1::2], strict=True)))
     return art + bytes(LOOKUP_BYTES), {
         "art_sha256": hashlib.sha256(art).hexdigest(), "source": evidence,
         "source_center": center, "frame_size": [SIZE, SIZE], "phases": PHASES,
         "sweep_ticks": SWEEP_TICKS, "sweep_tint_rgb": sweep_tint,
         "timing_scope": "Original 2.1-second sweep sampled at twelve phases",
-        "blend_scope": "Source masks and hues with increased alpha for the 32X world palette",
+        "blend_scope": "Source background, masked sweep and foreground with increased alpha for the 32X palette",
     }
 
 
@@ -122,7 +124,7 @@ def bind_palette(ui, textures, sky, *, pink=False):
     has_waypoints = ui.startswith(b"GUI4")
     tracker_end = len(ui) - (hud_waypoints.PACKET_BYTES if has_waypoints else 0)
     art = tracker_end - PACKET_BYTES
-    if (art < 48 or ui[art:art + 4] not in (b"RDR1", b"RDR2") or
+    if (art < 48 or ui[art:art + 4] not in (b"RDR1", b"RDR2", b"RDR3") or
             any(ui[tracker_end - LOOKUP_BYTES:tracker_end])):
         raise inputs.InputError("Tracker palette source is missing or already bound")
     keys = [i for i in colors if i != 0]

@@ -2711,7 +2711,7 @@
       "requirement": "I1 original disc to cache lineage",
       "file": "installer/core.py",
       "function": "extract_disc",
-      "status": "NOT_IMPLEMENTED",
+      "status": "IMPLEMENTED",
       "domain": "installer"
     },
     {

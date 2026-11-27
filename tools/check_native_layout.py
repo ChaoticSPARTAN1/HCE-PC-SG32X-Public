@@ -1,6 +1,7 @@
 """Audit the native 32X link outputs of a cartridge build without opening its ROM."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -72,7 +73,8 @@ def check(directory, receipt_path=None):
     if not raw_program or not host:
         raise ValueError("Native executable binaries must be nonempty")
     program = (raw_program + ALIGNMENT - 1) & -ALIGNMENT
-    load, end, guard = link_addresses((directory / "target.map").read_text(encoding="utf-8"))
+    link_map = (directory / "target.map").read_text(encoding="utf-8")
+    load, end, guard = link_addresses(link_map)
     static_ram = end - SDRAM_START
     if program != load - SDRAM_START:
         raise ValueError("target.bin size disagrees with the load extent in target.map")
@@ -90,6 +92,15 @@ def check(directory, receipt_path=None):
                 "reserved_by": reserved_by},
         "static_sdram": {**budget(static_ram, static_limit), "exclusive_guard_address": guard},
     }
+    cold_section = re.search(r"^\.romtext\s+(0x[0-9a-f]+)\s+(0x[0-9a-f]+)", link_map, re.MULTILINE)
+    if cold_section or any(key.startswith("cold_code_") for key in receipt):
+        cold = (directory / "cold.bin").read_bytes()
+        if (not cold_section or not cold or int(cold_section[1], 16) != 0x0201F200 or
+                int(cold_section[2], 16) != len(cold) or receipt.get("cold_code_offset") != 0x1F200 or
+                receipt.get("cold_code_bytes") != len(cold) or
+                receipt.get("cold_code_sha256") != hashlib.sha256(cold).hexdigest()):
+            raise ValueError("Fixed parser code disagrees with its linked artifacts")
+        regions["fixed_parsers"] = budget(len(cold), 0x35000 - 0x1F200)
     return {"fits": all(region["fits"] for region in regions.values()), "regions": regions}
 
 
@@ -107,7 +118,8 @@ def main(argv=None):
     if args.json:
         print(json.dumps(result, indent=2))
     else:
-        labels = {"m68k": "68000 bootstrap", "sh2": "SH-2 program", "static_sdram": "Static SDRAM"}
+        labels = {"m68k": "68000 bootstrap", "sh2": "SH-2 program", "static_sdram": "Static SDRAM",
+                  "fixed_parsers": "Fixed ROM parsers"}
         for key, row in result["regions"].items():
             remaining = row["headroom_bytes"]
             status = f"{remaining:,} bytes free" if remaining >= 0 else f"{-remaining:,} bytes over"

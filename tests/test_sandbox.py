@@ -2,7 +2,7 @@
 from dataclasses import replace
 import unittest
 
-from installer import core, inputs, layouts, sandbox, tagrecords
+from installer import core, gameplay, inputs, layouts, sandbox, tagrecords
 from test_materials import shader_fixture
 
 
@@ -40,6 +40,13 @@ class SandboxTests(unittest.TestCase):
         token.cancel()
         self.assertEqual(core.bake_sandbox(context, token).status, core.Status.CANCELLED)
         self.assertNotIn('sandbox_rules', context.state)
+
+    def test_powerup_pickup_ids_preserve_existing_and_avoid_flag_ball_sprites(self):
+        self.assertEqual(gameplay.OVERSHIELD_ID, 12)
+        self.assertEqual(gameplay.CAMO_ID, 16)
+        self.assertEqual(gameplay.HEALTH_ID, 17)
+        self.assertNotIn(gameplay.CAMO_ID, (13, 14, 15))
+        self.assertNotIn(gameplay.HEALTH_ID, (13, 14, 15))
 
 
 if __name__ == '__main__':

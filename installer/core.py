@@ -111,16 +111,18 @@ def preflight(context: StageContext, cancellation: Cancellation) -> Result:
         return Result(Status.CANCELLED, "preflight", "Cancelled before input inspection")
     if not isinstance(context, StageContext):
         return Result(Status.INVALID_ARGUMENT, "preflight", "Stage context required")
-    for key in ("observations", "input_manifest", "source_manifest_digest", "cache_indexes",
-                "resource_indexes", "direct_pc_v7_reader", "world_geometry", "world_visibility",
+    for key in ("observations", "disc_inventory", "disc_lineage", "input_manifest", "source_manifest_digest",
+                "cache_indexes", "resource_indexes", "direct_pc_v7_reader", "world_geometry", "world_visibility",
                 "world_collision", "world_placements", "world_recipe") + MATERIAL_STATE + SANDBOX_STATE + MODEL_STATE:
         context.state.pop(key, None)
     shape = validate_plan(context.plan)
     if shape.status != Status.OK:
         return shape
     try:
-        observations = inputs._discover(context.plan, cancellation.is_cancelled)
+        observations, disc = inputs._discover_with_disc(context.plan, cancellation.is_cancelled)
         context.state["observations"] = observations
+        if disc is not None:
+            context.state["disc_inventory"] = disc
         return Result(Status.OK, "preflight", "Supported input headers inspected; payloads unverified",
                       {"input_files": len(observations), "maps": len(context.plan.maps)})
     except inputs.InputCancelled:
@@ -177,6 +179,17 @@ def hash_inputs(context: StageContext, cancellation: Cancellation) -> Result:
         progress = context.progress or (lambda alias, completed, total: None)
         manifest, digest = inputs._manifest(context.state["observations"], context.plan.maps,
                                             cancellation.is_cancelled, progress)
+        disc = context.state.get("disc_inventory")
+        if disc is not None:
+            from . import xiso
+            xbe_sha = xiso.hash_entry(disc, disc.executable, cancellation.is_cancelled, progress)
+            lineage = {"format": disc.format_name, "partition_offset": disc.partition_offset,
+                       "default_xbe": {"alias": "xbox/default.xbe", "bytes": disc.executable.size,
+                                       "sha256": xbe_sha}}
+            context.state["disc_lineage"] = lineage
+            manifest = {**manifest, "disc_lineage": lineage}
+            encoded = json.dumps(manifest, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+            digest = hashlib.sha256(encoded).hexdigest()
         context.state["input_manifest"] = manifest
         context.state["source_manifest_digest"] = digest
         return Result(Status.OK, "hash_inputs", "Immutable input identities recorded in memory",
@@ -194,8 +207,35 @@ def snapshot_inputs(context: StageContext, cancellation: Cancellation) -> Result
     return _unsupported("snapshot_inputs", cancellation)
 
 def extract_disc(context: StageContext, cancellation: Cancellation) -> Result:
-    """I1 original disc to cache lineage."""
-    return _unsupported("extract_disc", cancellation)
+    """I1 original disc to cache lineage (zero-copy verified XDVDFS reader)."""
+    if cancellation.is_cancelled():
+        return Result(Status.CANCELLED, "extract_disc", "Cancelled; no output written")
+    if not isinstance(context, StageContext):
+        return Result(Status.INVALID_ARGUMENT, "extract_disc", "Stage context required")
+    if "observations" not in context.state:
+        result = preflight(context, cancellation)
+        if result.status != Status.OK:
+            return result
+    disc = context.state.get("disc_inventory")
+    if disc is None:
+        context.state["disc_lineage"] = {"format": "extracted_folder"}
+        return Result(Status.OK, "extract_disc", "Extracted folder inputs require no disc extraction",
+                      {"format": "extracted_folder"})
+    try:
+        from . import xiso
+        progress = context.progress or (lambda alias, completed, total: None)
+        xbe_sha = xiso.hash_entry(disc, disc.executable, cancellation.is_cancelled, progress)
+        lineage = {"format": disc.format_name, "partition_offset": disc.partition_offset,
+                   "default_xbe": {"alias": "xbox/default.xbe", "bytes": disc.executable.size,
+                                   "sha256": xbe_sha}}
+        context.state["disc_lineage"] = lineage
+        return Result(Status.OK, "extract_disc", "Verified Xbox ISO XDVDFS extents and default.xbe", lineage)
+    except inputs.InputCancelled:
+        return Result(Status.CANCELLED, "extract_disc", "Cancelled; no output written")
+    except inputs.InputError as error:
+        return Result(Status.INPUT_ERROR, "extract_disc", str(error))
+    except OSError:
+        return Result(Status.IO_ERROR, "extract_disc", "Unable to read the selected Xbox ISO")
 
 def extract_cache(context: StageContext, cancellation: Cancellation) -> Result:
     """Validate compressed/raw envelopes and tag/resource indexes only."""

@@ -54,6 +54,25 @@ class BuildReuseTests(unittest.TestCase):
             game_reuse.publish(self.stage, self.destination, self.key, lambda: True)
         self.assertFalse(self.destination.exists())
 
+    def test_streamed_inventory_ignores_scratch_link_files(self):
+        for sub in ('launcher', 'pocket-launcher'):
+            folder = self.stage / 'Streamed' / sub
+            folder.mkdir(parents=True)
+            (folder / 'game.32x').write_bytes(b'stream-rom')
+            (folder / 'candidate-receipt.json').write_bytes(b'{}')
+            (folder / 'target.map').write_bytes(b'temp-stage-path-1')
+            (folder / 'main.o').write_bytes(b'temp-obj')
+        (self.stage / 'Streamed' / 'MAPS.HXP').write_bytes(b'pack')
+        self.assertFalse(game_reuse.publish(self.stage, self.destination, self.key, self.never_cancel))
+        # Mutating temp linker scratch files inside Streamed/ must NOT break reuse verification.
+        (self.destination / 'Streamed' / 'launcher' / 'target.map').write_bytes(b'temp-stage-path-2')
+        (self.destination / 'Streamed' / 'pocket-launcher' / 'main.o').write_bytes(b'changed-obj')
+        self.assertEqual(game_reuse.find(self.root, self.key, self.never_cancel)[0], self.destination)
+        # Mutating a real streamed artifact MUST fail verification.
+        (self.destination / 'Streamed' / 'pocket-launcher' / 'game.32x').write_bytes(b'corrupt')
+        with self.assertRaises(inputs.InputError):
+            game_reuse.find(self.root, self.key, self.never_cancel)
+
 
 if __name__ == '__main__':
     unittest.main()

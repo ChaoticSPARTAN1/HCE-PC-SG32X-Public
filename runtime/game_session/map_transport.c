@@ -109,6 +109,16 @@ static uint32_t crc_bytes(uint32_t crc, const uint8_t *data, uint32_t bytes, Ben
     return crc;
 }
 
+/* Remember the resident launcher's code identity before any map overlay is
+   transferred. Read the whole fixed slot through the uncached ROM alias. */
+static uint32_t boot_parser_crc;
+
+static uint32_t parser_crc(const uint8_t *rom, BenchTimer *timer)
+{
+    return crc_bytes(UINT32_MAX, rom + GAME_COLD_CODE_OFFSET,
+                     GAME_DATA_OFFSET - GAME_COLD_CODE_OFFSET, timer);
+}
+
 bool game_map_transport_index(GameMapIndex *out, BenchTimer *timer, uint32_t ticks_per_second)
 {
     if (!out || !timer || !ticks_per_second ||
@@ -124,6 +134,7 @@ bool game_map_transport_index(GameMapIndex *out, BenchTimer *timer, uint32_t tic
     if (!window || (crc_bytes(UINT32_MAX, window, GAME_MAP_PREVIEW_TRANSFER, timer) ^ UINT32_MAX) != index.preview_crc32 ||
         !game_ui_preview_catalog_open(&catalog, window, GAME_UI_PREVIEW_CATALOG_BYTES))
         return false;
+    boot_parser_crc = parser_crc(map_rom, timer);
     *out = index;
     return true;
 }
@@ -138,6 +149,9 @@ bool game_map_transport_load(unsigned map, GameMapExtent extent, BenchTimer *tim
         ((extent.bytes + GAME_DIRECTORY_OFFSET) & (GAME_WINDOW_BYTES - 1)) ||
         !transfer(MAP_OVERLAY, extent.offset, extent.bytes, timer, ticks_per_second))
         return false;
+    /* A valid old pack can have zeroes here, and another launcher can have
+       different parser addresses even when its packet CRC is correct. */
+    if (parser_crc(map_rom, timer) != boot_parser_crc) return false;
     uint32_t end = GAME_DIRECTORY_OFFSET + extent.bytes;
     uint32_t crc = crc_bytes(UINT32_MAX, map_rom + GAME_DIRECTORY_OFFSET,
                              GAME_FIXED_BYTES - GAME_DIRECTORY_OFFSET, timer);

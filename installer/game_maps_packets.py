@@ -55,8 +55,8 @@ def biped_camera(document, schemas):
             'eye_to_center_q16': math.ceil((eye - height / 2) * 65536)}
 
 
-def navigation_packet(tree, cancelled):
-    """Preserve partition planes and classify terminal leaves for the NCB1 guard."""
+def navigation_packet(tree, cancelled, materials=None, leaf_clusters=None):
+    """Preserve partition planes, optionally binding materials and NCB2 leaf clusters."""
     if not 0 < len(tree.nodes3d) <= 65535 or not 0 < len(tree.planes) <= 65535:
         raise inputs.InputError("Source collision tree exceeds NCB1 count limits")
     planes = []
@@ -70,21 +70,69 @@ def navigation_packet(tree, cancelled):
             raise inputs.InputError("Source plane exceeds the reviewed NCB1 domain")
         planes.append((*normal, dist))
 
-    def terminal(child):
-        return 0x80000000 if child & 0x80000000 and child != 0xFFFFFFFF else child
+    use_ncb2 = leaf_clusters is not None and len(leaf_clusters) > 0
+    if use_ncb2:
+        if len(leaf_clusters) > 0x7FFFFFFF:
+            raise inputs.InputError("Source render leaf count exceeds NCB2 limits")
+
+        def terminal(child):
+            if child == 0xFFFFFFFF:
+                return 0xFFFFFFFF
+            if child & 0x80000000:
+                leaf = child & 0x7FFFFFFF
+                if leaf >= len(leaf_clusters):
+                    raise inputs.InputError("Source collision leaf exceeds NCB2 leaf cluster table")
+                return 0x80000000 | leaf
+            return child
+    else:
+        def terminal(child):
+            return 0x80000000 if child & 0x80000000 and child != 0xFFFFFFFF else child
 
     nodes = tuple((plane, terminal(back), terminal(front)) for plane, back, front in tree.nodes3d)
-    plane_offset = 32 + 12 * len(nodes)
-    total = plane_offset + 16 * len(planes)
-    packet = bytearray(struct.pack('>8I', 0x4E434231, 1, len(nodes), len(planes),
-                                   32, plane_offset, total, NAV_MARGIN))
+    header_bytes = 64 if use_ncb2 else 32
+    plane_offset = header_bytes + 12 * len(nodes)
+    plane_materials = b''
+    if materials is not None:
+        candidates = [set() for _ in planes]
+        for plane, _, _, _, material in tree.surfaces:
+            inputs._check_cancel(cancelled)
+            value = materials[material][3] if material >= 0 else 255
+            candidates[plane & 0x7FFFFFFF].add(value if 0 <= value < 33 else 255)
+        plane_materials = bytes(next(iter(row)) if len(row) == 1 else 255 for row in candidates)
+    version = 2 if materials is not None else 1
+    if not use_ncb2:
+        total = plane_offset + 16 * len(planes) + len(plane_materials)
+        packet = bytearray(struct.pack('>8I', 0x4E434231, version, len(nodes), len(planes),
+                                       32, plane_offset, total, NAV_MARGIN))
+        packet.extend(b''.join(struct.pack('>3I', *node) for node in nodes))
+        packet.extend(b''.join(struct.pack('>4i', *plane) for plane in planes))
+        packet.extend(plane_materials)
+        return bytes(packet), nodes, tuple(planes)
+
+    after_materials = plane_offset + 16 * len(planes) + len(plane_materials)
+    leaf_cluster_offset = (after_materials + 3) & ~3
+    leaf_words = struct.pack(
+        f'>{len(leaf_clusters)}H',
+        *(cluster if isinstance(cluster, int) and 0 <= cluster < 0xFFFF else 0xFFFF
+          for cluster in leaf_clusters),
+    )
+    leaf_pad = (-len(leaf_words)) & 3
+    total = leaf_cluster_offset + len(leaf_words) + leaf_pad
+    packet = bytearray(struct.pack(
+        '>16I', 0x4E434232, version, len(nodes), len(planes),
+        header_bytes, plane_offset, total, NAV_MARGIN,
+        0, 0, 0, 0, len(leaf_clusters), leaf_cluster_offset, 0, 0))
     packet.extend(b''.join(struct.pack('>3I', *node) for node in nodes))
     packet.extend(b''.join(struct.pack('>4i', *plane) for plane in planes))
+    packet.extend(plane_materials)
+    packet.extend(bytes(leaf_cluster_offset - after_materials))
+    packet.extend(leaf_words)
+    packet.extend(bytes(leaf_pad))
     return bytes(packet), nodes, tuple(planes)
 
 
 def _standing_clear(nodes, planes, eye, biped):
-    """Evaluate the zero-length NCB1 sweep with the native visit/stack bounds."""
+    """Evaluate the zero-length NCB1/NCB2 sweep with the native visit/stack bounds."""
     center = (*eye[:2], eye[2] - biped['eye_to_center_q16'])
     radius = biped['radius_q16']
     halfsegment = biped['halfsegment_q16']
@@ -99,7 +147,7 @@ def _standing_clear(nodes, planes, eye, biped):
             return False
         if child == 0xFFFFFFFF:
             return False
-        if child == 0x80000000:
+        if child & 0x80000000:
             continue
         plane, back, front = nodes[child]
         nx, ny, nz, distance = planes[plane]
@@ -245,9 +293,9 @@ def _flat_color(points, ambient, lights):
 
 def _reduce_flat_words(words):
     """Keep exact source-channel estimates where the indexed palette can hold them."""
-    if len(set(words)) <= 251:
+    if len(set(words)) <= 243:
         return words
-    palette = texturebake._palette(Counter(words), (), 252)[1:]
+    palette = texturebake._palette(Counter(words), (), 244)[1:]
     decoded = {color: texturebake._channels(color) for color in set(words) | set(palette)}
     mapping = {color: min(palette, key=lambda candidate: sum((a - b) ** 2 for a, b in
                zip(decoded[color], decoded[candidate]))) for color in set(words)}
@@ -417,6 +465,186 @@ def pack_world_groups(grouped, cancelled=lambda: False):
     struct.pack_into(">4s", result, 0, b"WLD8")
     struct.pack_into(">I", result, 8, len(result))
     return bytes(result)
+
+
+def _texture_uncullable_faces(texture_packet, face_count):
+    """Return face indices that must remain double-sided (masked or flat-fallback)."""
+    if texture_packet is None:
+        return frozenset()
+    if not isinstance(texture_packet, (bytes, bytearray, memoryview)) or len(texture_packet) < 64:
+        raise inputs.InputError("Texture packet header is truncated before backface classification")
+    magic, _, length, faces, _, _, face_offset = struct.unpack_from(">7I", texture_packet)
+    if length != len(texture_packet) or faces != face_count:
+        raise inputs.InputError("Texture packet dimensions disagree with world face count")
+    uncullable = set()
+    if magic == 0x54585035:  # TXP5
+        if face_offset + faces * 20 > length:
+            raise inputs.InputError("TXP5 face table exceeds packet bounds")
+        for idx, (face, flags, _, base_off, baked_off) in enumerate(
+                struct.iter_unpack(">5I", memoryview(texture_packet)[face_offset:face_offset + faces * 20])):
+            if face != idx:
+                raise inputs.InputError("TXP5 face index order is invalid")
+            if (flags & 1) or base_off == texturebake.MISSING or baked_off == texturebake.MISSING:
+                uncullable.add(idx)
+    elif magic == 0x42545831:  # BTX1
+        if face_offset + faces * 6 > length:
+            raise inputs.InputError("BTX1 face table exceeds packet bounds")
+        for idx, (flags, _, base_chart, baked_chart) in enumerate(
+                struct.iter_unpack(">BBHH", memoryview(texture_packet)[face_offset:face_offset + faces * 6])):
+            if (flags & 1) or base_chart == 0xFFFF or baked_chart == 0xFFFF:
+                uncullable.add(idx)
+    else:
+        raise inputs.InputError("Unsupported texture packet magic for WLD9 packing")
+    return frozenset(uncullable)
+
+
+def compact_world_wld9(data, texture_packet=None, cancelled=lambda: False, *, face_order=None):
+    """Pack world geometry into WLD9 with deduplicated XYZ and precomputed backface planes."""
+    if len(data) < 64:
+        raise inputs.InputError("World header is truncated before WLD9 packing")
+    header = list(struct.unpack_from(">16I", data))
+    magic, version, size, vertices, faces, cameras, palette, vertex_off, triangle_off, camera_off, palette_off = header[:11]
+    if magic == 0x574C4439:
+        if version != 1 or size != len(data):
+            raise inputs.InputError("WLD9 envelope is invalid")
+        return bytes(data)
+    if (magic not in (0x574C4435, 0x574C4436, 0x574C4437, 0x574C4438) or version != 1 or
+            size != len(data) or not vertices or not faces or cameras != 2 or not 1 <= palette <= 252 or
+            camera_off != triangle_off + 16 * faces or palette_off != camera_off + 96 or
+            palette_off + 2 * palette > size):
+        raise inputs.InputError("World layout is invalid before WLD9 packing")
+
+    if magic == 0x574C4435:
+        if vertex_off != 64 or triangle_off != 64 + 28 * vertices or size != palette_off + 2 * palette:
+            raise inputs.InputError("WLD5 layout is invalid before WLD9 packing")
+        position_ids = {}
+        unique_positions = []
+        vertex_to_pos = []
+        for index in range(vertices):
+            if not index & 255:
+                inputs._check_cancel(cancelled)
+            pos = struct.unpack_from(">3i", data, vertex_off + index * 28)
+            pid = position_ids.get(pos)
+            if pid is None:
+                pid = len(unique_positions)
+                position_ids[pos] = pid
+                unique_positions.append(pos)
+            vertex_to_pos.append(pid)
+        raw_faces = []
+        for index, (a, b, c, flat) in enumerate(
+                struct.iter_unpack(">4I", memoryview(data)[triangle_off:camera_off])):
+            if not index & 255:
+                inputs._check_cancel(cancelled)
+            if max(a, b, c) >= vertices or flat >= palette:
+                raise inputs.InputError("World face has an invalid source vertex or palette index")
+            raw_faces.append((vertex_to_pos[a], vertex_to_pos[b], vertex_to_pos[c], flat))
+    else:
+        pos_count = header[14]
+        if not pos_count or vertex_off != 64 + pos_count * 12 or triangle_off != vertex_off + vertices * 16:
+            raise inputs.InputError("Compact world layout is invalid before WLD9 packing")
+        unique_positions = list(struct.iter_unpack(">3i", memoryview(data)[64:64 + pos_count * 12]))
+        raw_faces = []
+        for index, (a, b, c, flat) in enumerate(
+                struct.iter_unpack(">4I", memoryview(data)[triangle_off:camera_off])):
+            if not index & 255:
+                inputs._check_cancel(cancelled)
+            pa, pb, pc = a >> 16, b >> 16, c >> 16
+            if max(pa, pb, pc) >= pos_count or flat >= palette:
+                raise inputs.InputError("Compact world face has an invalid position or palette index")
+            raw_faces.append((pa, pb, pc, flat))
+
+    pos_count = len(unique_positions)
+    if pos_count > 65536:
+        raise inputs.InputError("Unique position count exceeds WLD9 uint16 index domain")
+
+    if face_order is not None and len(face_order) == faces:
+        # Renumber unique positions in BVH leaf encounter order to maximize 256-slot
+        # vcache locality and SH-2 L1 cache line reuse without changing face ordering.
+        old_to_new = [-1] * pos_count
+        reordered_positions = []
+        for step, fidx in enumerate(face_order):
+            if not step & 255:
+                inputs._check_cancel(cancelled)
+            if 0 <= fidx < faces:
+                p0, p1, p2, _ = raw_faces[fidx]
+                for p in (p0, p1, p2):
+                    if old_to_new[p] < 0:
+                        old_to_new[p] = len(reordered_positions)
+                        reordered_positions.append(unique_positions[p])
+        if len(reordered_positions) < pos_count:
+            for p in range(pos_count):
+                if old_to_new[p] < 0:
+                    old_to_new[p] = len(reordered_positions)
+                    reordered_positions.append(unique_positions[p])
+        unique_positions = reordered_positions
+        raw_faces = [(old_to_new[p0], old_to_new[p1], old_to_new[p2], flat)
+                     for p0, p1, p2, flat in raw_faces]
+
+    uncullable = _texture_uncullable_faces(texture_packet, faces)
+    pad_q16 = 16 * 65536
+    pad_min = tuple(min(p[k] for p in unique_positions) - pad_q16 for k in range(3))
+    pad_max = tuple(max(p[k] for p in unique_positions) + pad_q16 for k in range(3))
+
+    packed_faces = bytearray()
+    for idx, (p0, p1, p2, flat) in enumerate(raw_faces):
+        if not idx & 255:
+            inputs._check_cancel(cancelled)
+        v0, v1, v2 = unique_positions[p0], unique_positions[p1], unique_positions[p2]
+        # Outward front-facing normal N = normalize((v2 - v0) x (v1 - v0)):
+        # front-facing (bf_area > 0) iff dot(N, cam - v0) > 0.
+        e1x, e1y, e1z = v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]
+        e2x, e2y, e2z = v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]
+        e3x, e3y, e3z = v2[0] - v1[0], v2[1] - v1[1], v2[2] - v1[2]
+        max_edge_sq = max(
+            e1x * e1x + e1y * e1y + e1z * e1z,
+            e2x * e2x + e2y * e2y + e2z * e2z,
+            e3x * e3x + e3y * e3y + e3z * e3z,
+        )
+        size_q8 = min(255, max(1, math.ceil(math.sqrt(max_edge_sq) / 4096.0)))
+        cx = e1y * e2z - e1z * e2y
+        cy = e1z * e2x - e1x * e2z
+        cz = e1x * e2y - e1y * e2x
+        length = math.sqrt(cx * cx + cy * cy + cz * cz)
+        if idx in uncullable or length == 0.0 or p0 == p1 or p1 == p2 or p0 == p2:
+            packed_faces.extend(struct.pack(">3HBBbbbBi", p0, p1, p2, flat, 1, 0, 0, 0, size_q8, 0))
+            continue
+        nx_f, ny_f, nz_f = cx / length, cy / length, cz / length
+        nx = max(-127, min(127, round(nx_f * 127.0)))
+        ny = max(-127, min(127, round(ny_f * 127.0)))
+        nz = max(-127, min(127, round(nz_f * 127.0)))
+        if (nx, ny, nz) == (0, 0, 0):
+            packed_faces.extend(struct.pack(">3HBBbbbBi", p0, p1, p2, flat, 1, 0, 0, 0, size_q8, 0))
+            continue
+        v0x8, v0y8, v0z8 = v0[0] >> 8, v0[1] >> 8, v0[2] >> 8
+        d_exact = nx * v0x8 + ny * v0y8 + nz * v0z8
+        l0 = max(abs(pad_min[0] - v0[0]), abs(pad_max[0] - v0[0])) / 256.0 + 1.0
+        l1 = max(abs(pad_min[1] - v0[1]), abs(pad_max[1] - v0[1])) / 256.0 + 1.0
+        l2 = max(abs(pad_min[2] - v0[2]), abs(pad_max[2] - v0[2])) / 256.0 + 1.0
+        err_quant = (abs(nx - 127.0 * nx_f) * l0 +
+                     abs(ny - 127.0 * ny_f) * l1 +
+                     abs(nz - 127.0 * nz_f) * l2)
+        err_shift = 127.0 * (abs(nx_f) + abs(ny_f) + abs(nz_f))
+        err = math.ceil(err_quant + err_shift) + 512
+        plane_d = d_exact - err
+        max_dot = abs(d_exact) + 127 * (math.ceil(l0) + math.ceil(l1) + math.ceil(l2)) + err
+        if abs(plane_d) >= (1 << 30) or max_dot >= (1 << 30):
+            packed_faces.extend(struct.pack(">3HBBbbbBi", p0, p1, p2, flat, 1, 0, 0, 0, size_q8, 0))
+            continue
+        packed_faces.extend(struct.pack(">3HBBbbbBi", p0, p1, p2, flat, 0, nx, ny, nz, size_q8, plane_d))
+
+    pos_bytes = b"".join(struct.pack(">3i", *p) for p in unique_positions)
+    face_offset = 64 + len(pos_bytes)
+    new_camera_off = face_offset + len(packed_faces)
+    new_palette_off = new_camera_off + 96
+    palette_bytes = bytes(data[palette_off:palette_off + 2 * palette])
+    camera_bytes = bytes(data[camera_off:camera_off + 96])
+    total = new_palette_off + len(palette_bytes)
+    out_header = struct.pack(
+        ">16I", 0x574C4439, 1, total, pos_count, faces, cameras, palette,
+        0, face_offset, new_camera_off, new_palette_off,
+        header[11], header[12], header[13], pos_count, 0,
+    )
+    return out_header + pos_bytes + bytes(packed_faces) + camera_bytes + palette_bytes
 
 
 def texture_packet(baked):

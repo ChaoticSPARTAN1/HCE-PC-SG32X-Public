@@ -56,8 +56,11 @@ def cartridge_packets(map_directory, gameplay_directory, ui_directory):
         packets['title_badge'] = game_cartridge.Packet(ui_directory / 'title-badge.tbd', ui['title_badge']['sha256'])
     if 'map_previews' in ui:
         preview = ui['map_previews'][key]
-        packets['map_preview'] = game_cartridge.Packet(ui_directory / 'map-previews' / preview['file'],
-                                                       preview['sha256'])
+        preview_root = (ui_directory / 'map-previews').resolve()
+        preview_path = (preview_root / preview['file']).resolve()
+        if not preview_path.is_relative_to(preview_root):
+            raise inputs.InputError("Map preview path escapes its staging directory")
+        packets['map_preview'] = game_cartridge.Packet(preview_path, preview['sha256'])
     fx_receipt = gameplay_directory / 'gameplay-fx-receipt.json'
     if fx_receipt.is_file():
         native_fx = json.loads(fx_receipt.read_text())['native_grenade_fx']
@@ -307,6 +310,8 @@ def prepare_game(plan, cancellation, progress=None, *, link_cartridges=False, li
                 index['pc_vehicle_bakes'] = context.state['pc_vehicle_bake_receipts']
             if 'title_badge' in ui_receipt:
                 index['title_badge'] = ui_receipt['title_badge']
+            if 'disc_lineage' in context.state:
+                index['disc_lineage'] = context.state['disc_lineage']
             if 'map_preview_catalog' in ui_receipt:
                 index['map_preview_catalog'] = ui_receipt['map_preview_catalog']
             if streamed is not None:

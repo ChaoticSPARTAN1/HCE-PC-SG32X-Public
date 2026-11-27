@@ -115,6 +115,94 @@ class CollisionTests(unittest.TestCase):
         with self.assertRaises(inputs.InputCancelled):
             collision.decode_collision(collision_fixture(self.schemas), self.schemas, lambda: True)
 
+    def test_nav_collision_los_clear_matches_zero_margin_sweep(self):
+        import ctypes as C
+        import os
+        import random
+        import shutil
+        import subprocess
+        import tempfile
+        from pathlib import Path
+
+        cc = os.environ.get("CC") or shutil.which("gcc")
+        if cc is None:
+            self.skipTest("Host GCC is unavailable")
+
+        class Tree(C.Structure):
+            _fields_ = [("data", C.POINTER(C.c_uint8))] + [
+                (name, C.c_uint32) for name in
+                ("bytes", "nodes", "planes", "node_offset", "plane_offset", "margin", "tag", "material_offset")
+            ]
+
+        class Hit(C.Structure):
+            _fields_ = [(name, C.c_uint32) for name in ("blocked", "fraction_q16", "initial_overlap", "visited")] + [
+                ("entry_plane", C.c_int32)
+            ]
+
+        ONE, FREE, SOLID = 1 << 30, 0x80000000, 0xFFFFFFFF
+
+        def make_ncb(nodes, planes):
+            po = 32 + 12 * len(nodes)
+            sz = po + 16 * len(planes)
+            return (struct.pack(">8I", 0x4E434231, 1, len(nodes), len(planes), 32, po, sz, 4) +
+                    b"".join(struct.pack(">3I", *n) for n in nodes) +
+                    b"".join(struct.pack(">4i", *p) for p in planes))
+
+        src = Path(__file__).resolve().parents[1] / "runtime/navigation_collision/navigation_collision.c"
+        with tempfile.TemporaryDirectory() as td:
+            dll_path = Path(td) / "nav_los.dll"
+            env = dict(os.environ)
+            cc_dir = str(Path(cc).parent)
+            if cc_dir and cc_dir != ".":
+                env["PATH"] = cc_dir + os.pathsep + env.get("PATH", "")
+            subprocess.run([cc, "-shared", "-O2", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                            str(src), "-o", str(dll_path)], check=True, env=env)
+            lib = C.CDLL(str(dll_path))
+            try:
+                lib.nav_collision_open.argtypes = [C.POINTER(C.c_uint8), C.c_uint32, C.POINTER(Tree)]
+                lib.nav_collision_open.restype = C.c_int
+                lib.nav_collision_sweep.argtypes = [C.POINTER(Tree), C.POINTER(C.c_int32), C.POINTER(C.c_int32),
+                                                    C.c_uint32, C.c_uint32, C.POINTER(Hit)]
+                lib.nav_collision_sweep.restype = C.c_int
+                lib.nav_collision_los_clear.argtypes = [C.POINTER(Tree), C.POINTER(C.c_int32), C.POINTER(C.c_int32)]
+                lib.nav_collision_los_clear.restype = C.c_bool
+
+                rng = random.Random(2026)
+                for _ in range(25):
+                    planes, nodes = [], []
+                    for i in range(15):
+                        normal = [0, 0, 0]
+                        normal[rng.randrange(3)] = rng.choice((-ONE, ONE))
+                        planes.append((*normal, rng.randrange(-3 * 65536, 3 * 65536)))
+                        children = (2 * i + 1, 2 * i + 2) if i < 7 else (rng.choice((FREE, SOLID)), rng.choice((FREE, SOLID)))
+                        nodes.append((i, *children))
+                    raw = make_ncb(nodes, planes)
+                    buf = (C.c_uint8 * len(raw)).from_buffer_copy(raw)
+                    tree = Tree()
+                    self.assertEqual(lib.nav_collision_open(buf, len(raw), C.byref(tree)), 0)
+                    tree.margin = 0
+                    for _ in range(40):
+                        a = (C.c_int32 * 3)(*(rng.randrange(-5 * 65536, 5 * 65536) for _ in range(3)))
+                        b = (C.c_int32 * 3)(*(rng.randrange(-5 * 65536, 5 * 65536) for _ in range(3)))
+                        hit = Hit()
+                        self.assertEqual(lib.nav_collision_sweep(C.byref(tree), a, b, 0, 0, C.byref(hit)), 0)
+                        self.assertEqual(lib.nav_collision_los_clear(C.byref(tree), a, b), not bool(hit.blocked))
+
+                # Cyclic tree and invalid arguments fail closed (return False).
+                cyc_raw = make_ncb([(0, 0, FREE)], [(ONE, 0, 0, 0)])
+                cyc_buf = (C.c_uint8 * len(cyc_raw)).from_buffer_copy(cyc_raw)
+                cyc_tree = Tree()
+                self.assertEqual(lib.nav_collision_open(cyc_buf, len(cyc_raw), C.byref(cyc_tree)), 0)
+                neg = (C.c_int32 * 3)(-65536, 0, 0)
+                pos = (C.c_int32 * 3)(65536, 0, 0)
+                self.assertFalse(lib.nav_collision_los_clear(C.byref(cyc_tree), neg, neg))
+                self.assertTrue(lib.nav_collision_los_clear(C.byref(cyc_tree), pos, pos))
+                self.assertFalse(lib.nav_collision_los_clear(None, pos, pos))
+            finally:
+                if os.name == "nt":
+                    import _ctypes
+                    _ctypes.FreeLibrary(lib._handle)
+
 
 if __name__ == "__main__":
     unittest.main()

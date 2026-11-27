@@ -35,6 +35,7 @@ typedef struct {
 typedef struct {
     const uint8_t *data;
     uint32_t bytes, faces, size, palette, palette_offset, chart_bytes;
+    uint8_t has_masked;
 } GameBankTextures;
 
 typedef struct {

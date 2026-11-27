@@ -4,6 +4,16 @@
 
 Development source for the GUI installer, converters, 32X runtime, diagnostics and synthetic host tests.
 
+## Controller Guides
+
+Both original 6-button and 3-button Genesis / Mega Drive controllers are supported, with three-button-first controls and an adaptive radial menu.
+
+### 6-Button Controller Guide
+![Halo CE 32X 6-Button Controller Guide](media/halo-ce-32x-controller-guide-6button.png)
+
+### 3-Button Controller Guide
+![Halo CE 32X 3-Button Controller Guide](media/halo-ce-32x-controller-guide-3button.png)
+
 The [Chaotic 32X Pocket core](fpga/chaotic32x/README.md) includes the compiled openFPGA game streaming profile and the source overlay used to build its SD streaming logic.
 
 ## Setup
@@ -15,9 +25,9 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r installer/requirements.txt
 ```
 
-Open `HCE+PC-SG32X.pyw` or `Open Installer.pyw`. The GUI accepts extracted Xbox and PC backup folders, an output folder and a user-supplied 32X startup binary. The CLI accepts the same startup file through `--startup-binary`.
+Open `HCE+PC-SG32X.pyw` or `Open Installer.pyw`. The GUI accepts an owned Xbox CE ISO or extracted folder, an extracted PC maps folder, an output folder and a user-supplied 32X startup binary. The CLI accepts the same startup file through `--startup-binary`.
 
-Native builds require the locally installed toolchains described in [DEPENDENCIES.md](DEPENDENCIES.md). See the [installer instructions](installer/README.md) for the source conversion and cartridge options. The full selection contains 19 map entries. The streamed option writes a launcher and its separate data pack.
+Native builds require the locally installed toolchains described in [DEPENDENCIES.md](DEPENDENCIES.md). See the [installer instructions](installer/README.md) for the source conversion and cartridge options. The full selection contains 19 map entries. The streamed option writes both EverDrive (`Streamed/launcher/game.32x`) and Chaotic 32X Pocket (`Streamed/pocket-launcher/game.32x`) launchers together with their shared `MAPS.HXP` 19-map data pack.
 
 The current source includes the patched Pillow 13.0.0 recipe and validates static PNG bounds before decoding. The source and dependency hashes contribute to installer cache identity.
 
@@ -27,7 +37,7 @@ The current source includes the patched Pillow 13.0.0 recipe and validates stati
 .\.venv\Scripts\python.exe -B tests/check_host.py --cc <host-gcc>
 ```
 
-Host checks and synthetic stream packaging have passed locally. A new clean installation generating all 19 cartridges and the streamed output has not been verified after the latest installer changes. Full gameplay parity and target frame rate remain in development.
+Host checks, synthetic stream packaging, and clean 19-map + streamed cartridge builds from locally owned backups have passed in local verification; emulator playability is verified separately from physical Genesis+32X and Analogue Pocket hardware testing. Full gameplay parity and target frame rate remain in development.
 
 ## Rights
 

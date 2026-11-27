@@ -17,6 +17,9 @@ PROFILE = struct.Struct(">4sI4B6H2I")
 WEAPON = struct.Struct(">17H2B4i")
 WEAPON_ENERGY = struct.Struct(">2Hi")
 GRENADE = struct.Struct(">2H3iB3x")
+GRENADE_TIMING = struct.Struct(">2H3Bx")
+GRENADE_RESPONSE = struct.Struct(">2H")
+GRENADE_MATERIALS = 33
 PICKUP = struct.Struct(">3iHBB")
 WEAPON_ID = {path: i for i, (_, path) in enumerate(sandbox.WEAPONS)}
 PC_NEEDLER = r"weapons\needler\mp_needler"
@@ -25,6 +28,10 @@ GRENADE_ID = {"weapons\\frag grenade\\frag grenade": 10,
               "weapons\\plasma grenade\\plasma grenade": 11}
 OVERSHIELD_ID = 12
 OVERSHIELD_PATH = r"powerups\over shield"
+CAMO_ID = 16
+CAMO_PATH = r"powerups\active camouflage"
+HEALTH_ID = 17
+HEALTH_PATH = r"powerups\health pack"
 
 
 def _digest(data):
@@ -187,6 +194,25 @@ def _global_records(document, schemas, cancelled):
     return globals_record, globals_fields, biped, biped_fields, collision
 
 
+def _grenade_response(row):
+    default = _one(row, "default response")
+    potential = _one(row, "potential response")
+    flags = _one(row, "potential flags")
+    conditional = (_one(row, "potential skip fraction") or any(row["potential between"]) or
+                   any(row["potential and"]))
+    attach = potential == 4 and flags == 1 and not conditional
+    reflect = default == 2 and (attach or (not flags and not conditional and potential in (0, 2)))
+    friction = [_one(row, name + " friction") for name in ("parallel", "perpendicular")]
+    if any(not 0 <= value <= 1 for value in friction):
+        raise inputs.InputError("Grenade reflection coefficients are outside the native profile")
+    supported = not any(_one(row, name) for name in
+                        ("initial friction", "angular noise", "velocity noise"))
+    if not reflect or not supported:
+        return 0, 0
+    parallel, perpendicular = (min(32767, round((1 - value) * 32768)) for value in friction)
+    return parallel | 0x8000, perpendicular | (0x8000 if attach else 0)
+
+
 def _player_rules(document, schemas, cancelled):
     globals_record, globals_fields, biped, biped_fields, collision = _global_records(document, schemas, cancelled)
     collision_fields = _fields(collision.fields)
@@ -202,7 +228,14 @@ def _player_rules(document, schemas, cancelled):
                          round(shield * recharge_rate * 256), _q16(radius), _q16(eye - height / 2),
                          _q16(height / 2))
     grenades = []
+    grenade_responses = []
     grenade_receipts = []
+    body_materials = {_one(_fields(row), "material type") for row in collision_fields["materials"]}
+    shield_material = _one(collision_fields, "shield material type")
+    if len(body_materials) != 1 or any(not 0 <= value < GRENADE_MATERIALS
+                                      for value in (*body_materials, shield_material)):
+        raise inputs.InputError("The native multiplayer hit volume needs one bound body and shield material")
+    (body_material,) = body_materials
     for definition in globals_fields["grenades"]:
         fields = _fields(definition)
         projectile = _dependency(document, fields["projectile"], schemas, cancelled)
@@ -211,17 +244,42 @@ def _player_rules(document, schemas, cancelled):
         if blast is None:
             raise inputs.InputError("Grenade damage effect is unbound")
         damage, blast_radius, damage_record = blast
-        fuse = round(_one(projectile_fields, "timer") * TICKS)
+        lower, upper = projectile_fields["timer"]
+        timer_mode = _one(projectile_fields, "detonation timer starts")
+        arming_ticks = _u16(round(_one(projectile_fields, "arming time") * TICKS))
+        if lower != upper or not 0 < lower <= 20 or timer_mode not in (0, 1, 2) or arming_ticks > 600:
+            raise inputs.InputError("Source grenade timer is outside the deterministic native profile")
+        fuse = round(lower * TICKS)
+        attached_ref = projectile_fields["attached detonation damage"]
+        direct = _dependency(document, attached_ref, schemas, cancelled) if attached_ref["group"] else None
+        direct_damage = 0
+        if direct:
+            direct_damage, direct_radius = _damage(direct)
+            if any(direct_radius):
+                raise inputs.InputError("Attached grenade damage must address its struck unit only")
         step = _q16(_one(biped_fields, "grenade velocity") / TICKS)
         # Native gravity acceleration is a declared engineering policy in source units/s².
         gravity = _q16(3.0 * _one(projectile_fields, "air gravity scale") / (TICKS * TICKS))
         grenades.append(GRENADE.pack(damage, fuse, step, _q16(blast_radius), gravity, _one(fields, "maximum count")))
+        responses = [_grenade_response(_fields(row)) for row in projectile_fields["projectile material response"]]
+        if len(responses) != GRENADE_MATERIALS:
+            raise inputs.InputError("One grenade response for each source material is required")
+        grenade_responses.append(GRENADE_TIMING.pack(arming_ticks, direct_damage, timer_mode + 1,
+                                                     body_material, shield_material) +
+                                 b"".join(GRENADE_RESPONSE.pack(*row) for row in responses))
         grenade_receipts.append({"projectile": _source(projectile), "damage": _source(damage_record),
-                                 "fuse_ticks": fuse, "gravity_policy_q16": gravity})
+                                 "attached_damage": _source(direct) if direct else None,
+                                 "attached_damage_q8": direct_damage, "fuse_ticks": fuse,
+                                 "timer_mode": timer_mode, "arming_ticks": arming_ticks,
+                                 "body_material": body_material, "shield_material": shield_material,
+                                 "unimplemented_materials": [i for i, row in enumerate(responses) if not any(row)],
+                                 "response_sha256": _digest(grenade_responses[-1]),
+                                 "gravity_policy_q16": gravity})
     if len(grenades) != 2:
         raise inputs.InputError("Two source grenade bindings are required")
-    return player, b"".join(grenades), {"biped": _source(biped), "collision": _source(collision),
-                                      "globals": _source(globals_record), "grenades": grenade_receipts}
+    return player, b"".join(grenades), b"".join(grenade_responses), {
+        "biped": _source(biped), "collision": _source(collision),
+        "globals": _source(globals_record), "grenades": grenade_receipts}
 
 
 def _profile(document, scenario, schemas, ammunition, cancelled, selected_loadout, respawn_ticks,
@@ -287,6 +345,19 @@ def _pickups(document, scenario, schemas, cancelled):
             if _one(fields_powerup, "powerup type") != 2 or not 1 <= seconds_powerup <= 255 or seconds_powerup % 1:
                 raise inputs.InputError("Source overshield duration is outside the pickup packet profile")
             identity, duration = OVERSHIELD_ID, int(seconds_powerup)
+        elif item["group"] == "eqip" and item["path"] == CAMO_PATH:
+            powerup = _dependency(document, item, schemas, cancelled)
+            fields_powerup = _fields(powerup.fields)
+            seconds_powerup = _one(fields_powerup, "powerup time")
+            if _one(fields_powerup, "powerup type") != 3 or not 1 <= seconds_powerup <= 255 or seconds_powerup % 1:
+                raise inputs.InputError("Source active camouflage duration is outside the pickup packet profile")
+            identity, duration = CAMO_ID, int(seconds_powerup)
+        elif item["group"] == "eqip" and item["path"] == HEALTH_PATH:
+            powerup = _dependency(document, item, schemas, cancelled)
+            fields_powerup = _fields(powerup.fields)
+            if _one(fields_powerup, "powerup type") != 5:
+                raise inputs.InputError("Source health pack powerup type is outside the pickup packet profile")
+            identity, duration = HEALTH_ID, 0
         if identity is None:
             unsupported.append({"source_index": index, "collection": collection.path, "item": item})
             continue
@@ -295,7 +366,7 @@ def _pickups(document, scenario, schemas, cancelled):
                      PICKUP.pack(*map(_q16, equipment["position"]), _u16(seconds * TICKS), identity, duration)))
     if len(rows) > 256:
         raise inputs.InputError("Source pickups exceed the native packet capacity")
-    rows.sort(key=lambda row: row[1] == OVERSHIELD_ID)
+    rows.sort(key=lambda row: 2 if row[1] == OVERSHIELD_ID else (1 if row[1] in (CAMO_ID, HEALTH_ID) else 0))
     packet = struct.pack(">4s3I", b"GPK2", 2, 16 + (PICKUP.size + 1) * len(rows), len(rows))
     packet += b"".join(row[-1] for row in rows)
     packet += bytes(row[-2] for row in rows)
@@ -347,9 +418,9 @@ def bake_gameplay(observations, expected_hashes, schemas=None, cancelled=lambda:
             energy_packets.append(energy)
             ammo.append(ammunition)
             receipts.append({"alias": alias, "cache_sha256": expected_hashes[alias], **receipt})
-        player, grenades, player_receipt = _player_rules(source(avatar), schemas, cancelled)
-        payload = player + b"".join(weapon_packets) + grenades + b"".join(energy_packets)
-        rules = struct.pack(">4s3I", b"GMR2", 2, 16 + len(payload), TICKS) + payload
+        player, grenades, grenade_responses, player_receipt = _player_rules(source(avatar), schemas, cancelled)
+        payload = player + b"".join(weapon_packets) + grenades + b"".join(energy_packets) + grenade_responses
+        rules = struct.pack(">4s3I", b"GMR3", 3, 16 + len(payload), TICKS) + payload
         return rules, ammo, {"rules_sha256": _digest(rules), "weapon_bindings": receipts,
                              "player": {"alias": avatar, "cache_sha256": expected_hashes[avatar], **player_receipt}}
 
@@ -381,13 +452,13 @@ def bake_gameplay(observations, expected_hashes, schemas=None, cancelled=lambda:
                              "profile_sha256": _digest(profile), "pickups_sha256": _digest(pickups),
                              "profile": profile_receipt, "pickups": pickup_receipt}
     return GameplayBake(xbox, output, {
-        "format": 2, **xbox_receipt, "pc_rules": pc_receipt,
+        "format": 3, **xbox_receipt, "pc_rules": pc_receipt,
         "maps": map_receipts,
         "native_policy": {
             "cadence": "30 Hz; rate bounds use lower compiled rate rounded up to tick intervals",
             "impact": "lower source damage bound with bounded hit volumes and visible blast falloff approximation",
             "projectile": "fast primary bullets use traces; slower rounds use bounded straight travel at compiled initial speed",
-            "grenade": "source fuse starts at first impact, limited pre-impact phase; gravity, stopping and blast falloff are engineering approximations",
+            "grenade": "source arming gate, fuse mode, material reflection and unit attachment; conservative partition contacts, gravity, supported rest and blast falloff use native approximations",
             "pickup": "highest-weight supported source variant; source spawn time or collection default; overshield uses source duration with two extra shield layers and linear decay",
             "limits": "source animation events, homing, needler supercombine, full material damage modifiers, other equipment powerups and other gametypes are pending",
         },

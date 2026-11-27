@@ -10,8 +10,9 @@ from .gameplay_poses import NEAR
 
 
 TICKS = 3
-WIDTH, HEIGHT = 30, 21
+WIDTH, HEIGHT = 80, 56
 FOCAL = WIDTH / (2 * math.tan(math.radians(35)))
+BLEND_BYTES = 12 + 16 * 256
 
 
 def _mean(values):
@@ -37,7 +38,8 @@ def _flash_layers(effect, nodes, alias, sequences):
                 continue
             for index in binding.get('sequences', ())[:settings['initial sequence count'][0]]:
                 sequence = sequences[index]
-                frames = [row for row in sequence['frames'] if 'rgba_offset' in row]
+                frames = sorted((row for row in sequence['frames'] + sequence.get('early_frames', [])
+                                 if 'rgba_offset' in row), key=lambda row: row['source_frame'])
                 if frames:
                     yield effect['locations'][location], elapsed, particle, part['record'], sequence, frames, settings
                     break
@@ -60,7 +62,7 @@ def _unit(vector):
     return tuple(v / length for v in vector) if length > 1e-12 else None
 
 
-def _project_layer(image, marker, particle, frame, settings, position):
+def _project_layer(image, marker, particle, frame, settings, position, *, normalized_age=0.0):
     from PIL import Image
 
     orientation = settings['orientation'][0]
@@ -72,7 +74,7 @@ def _project_layer(image, marker, particle, frame, settings, position):
             return None
         if orientation == 1:
             horizontal = direction
-            vertical = _unit(_cross(position, horizontal))
+            vertical = _unit(_cross(horizontal, position))
             if vertical is None:
                 return None
         elif orientation == 2:
@@ -95,7 +97,11 @@ def _project_layer(image, marker, particle, frame, settings, position):
     if min(uv_width, uv_height, source_width, source_height) <= 0 or not all(math.isfinite(v) for v in registration):
         raise inputs.InputError('Muzzle sprite has invalid source registration')
     pivot = registration[0] / uv_width, registration[1] / uv_height
-    extent = max(2 * _mean(particle['radius']), settings['minimum size'][0] * position[0] / FOCAL)
+    animation = settings.get('radius animation', (1.0, 1.0))
+    age = max(0.0, min(1.0, normalized_age))
+    radius_scale = animation[0] + (animation[1] - animation[0]) * age
+    extent = max(2 * _mean(particle['radius']) * radius_scale,
+                 settings['minimum size'][0] * position[0] / FOCAL)
     width = extent * source_width / max(source_width, source_height)
     height = extent * source_height / max(source_width, source_height)
     if width <= 0 or height <= 0:
@@ -122,28 +128,34 @@ def _project_layer(image, marker, particle, frame, settings, position):
         coefficients.extend((plane * ray[i] - anchor * denominator[i]) * pixels /
                             (size * denominator[2]) for i in range(3))
     coefficients.extend(v / denominator[2] for v in denominator[:2])
-    projected = image.transform((WIDTH * scale, HEIGHT * scale), Image.Transform.PERSPECTIVE,
-                                coefficients, resample=Image.Resampling.BICUBIC)
+    size = (WIDTH * scale, HEIGHT * scale)
+    projected = image.convert('RGB').transform(size, Image.Transform.PERSPECTIVE,
+                                             coefficients, resample=Image.Resampling.BICUBIC).convert('RGBA')
+    projected.putalpha(image.getchannel('A').transform(size, Image.Transform.PERSPECTIVE,
+                                                     coefficients, resample=Image.Resampling.BICUBIC))
     # The inverse plane also exists behind the camera. Keep only forward samples.
-    alpha = projected.getchannel('A')
     values = []
     for y in range(HEIGHT * scale):
         for x in range(WIDTH * scale):
             divisor = denominator[0] * (x + 0.5) + denominator[1] * (y + 0.5) + denominator[2]
-            values.append(alpha.getpixel((x, y)) if abs(divisor) > 1e-12 and plane / divisor >= NEAR else 0)
-    alpha.putdata(values)
-    projected.putalpha(alpha)
-    return projected
+            values.append(255 if abs(divisor) > 1e-12 and plane / divisor >= NEAR else 0)
+    mask = Image.frombytes('L', projected.size, bytes(values))
+    return Image.composite(projected, Image.new('RGBA', projected.size), mask)
 
 
 def _draw_layer(canvas, marker, layer, age, atlas):
-    from PIL import Image
+    from PIL import Image, ImageChops
 
     _, start, particle, _, _, frames, settings = layer
     seconds = age / 30 - start
     if seconds < 0 or seconds >= _mean(settings['lifespan']):
         return
-    target = int(seconds * _mean(settings['animation rate']))
+    once_per_tick = bool(settings.get('flags', (0,))[0] & 8)
+    target = int(seconds * (30 if once_per_tick else _mean(settings['animation rate'])))
+    if (once_per_tick and not settings.get('looping sequence count', (0,))[0] and
+            not settings.get('final sequence count', (0,))[0] and
+            target >= layer[4].get('source_frame_count', len(frames))):
+        return
     frame = min(frames, key=lambda row: abs(row['source_frame'] - target))
     offset, length = frame['rgba_offset'], frame['rgba_bytes']
     local = particle['relative offset']
@@ -154,12 +166,12 @@ def _draw_layer(canvas, marker, layer, age, atlas):
     pixels = []
     for r, g, b, alpha in image.get_flattened_data():
         color = tuple(max(0, min(255, round(c * t))) for c, t in zip((r, g, b), tint[1:]))
-        opacity = max(0, min(255, round(alpha * tint[0] * max(color) / 255)))
-        pixels.append((*color, opacity))
+        pixels.append((*color, alpha))
     image.putdata(pixels)
-    projected = _project_layer(image, marker, particle, frame, settings, (depth, side, up))
+    projected = _project_layer(image, marker, particle, frame, settings, (depth, side, up),
+                               normalized_age=seconds / _mean(settings['lifespan']))
     if projected is not None:
-        canvas.alpha_composite(projected)
+        canvas.paste(ImageChops.add(canvas.convert('RGB'), projected.convert('RGB')))
 
 
 def pack_muzzle_fx(atlas, effects, poses):
@@ -188,16 +200,16 @@ def pack_muzzle_fx(atlas, effects, poses):
                 for ordinal, markers in enumerate(clip['marker_frames']):
                     pose = clip['action'] * 16 + ordinal
                     for age in range(TICKS):
-                        canvas = Image.new('RGBA', (WIDTH * 4, HEIGHT * 4))
+                        canvas = Image.new('RGB', (WIDTH * 4, HEIGHT * 4))
                         for layer in layers:
                             marker = next((m for m in markers if m['name'] == layer[0]), None)
                             if marker:
                                 _draw_layer(canvas, marker, layer, age, atlas)
                         canvas = canvas.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
                         pixels = []
-                        for r, g, b, opacity in canvas.get_flattened_data():
-                            alpha = round(opacity * 15 / 255)
+                        for r, g, b in canvas.get_flattened_data():
                             color = texturebake._word(r, g, b)
+                            alpha = 15 if color else 0
                             pixels.append((color, alpha))
                         coverage = Image.frombytes('L', canvas.size, bytes(alpha for _, alpha in pixels))
                         bounds = coverage.getbbox()
@@ -222,16 +234,95 @@ def pack_muzzle_fx(atlas, effects, poses):
     remap = {word: min(range(len(palette)), key=lambda i: math.dist(channels[i], texturebake._channels(word)))
              for word in colors}
     directory, payload = bytearray(), bytearray()
+    shared = {}
     start = 44 + 12 * len(frames)
     for key, x, y, width, height, pixels in sorted(frames):
-        directory.extend(struct.pack('>I4BI', key, x, y, width, height, start + len(payload)))
-        payload.extend((remap[color] << 4 | alpha) if alpha else 0 for color, alpha in pixels)
-    packet = struct.pack('>4s2I16H', b'MFX1', start + len(payload), len(frames), *palette,
+        indices = [remap[color] if alpha else 0 for color, alpha in pixels]
+        packed = bytearray()
+        for row in range(height):
+            values = indices[row * width:(row + 1) * width]
+            if width & 1:
+                values.append(0)
+            packed.extend(a << 4 | b for a, b in zip(values[::2], values[1::2]))
+        identity = (width, height, bytes(packed))
+        if identity not in shared:
+            shared[identity] = start + len(payload)
+            payload.extend(packed)
+        directory.extend(struct.pack('>I4BI', key, x, y, width, height, shared[identity]))
+    if not palette or palette[0] != 0:
+        raise inputs.InputError('Additive muzzle palette requires black at index zero')
+    packet = struct.pack('>4s2I16H', b'MFX3', start + len(payload) + BLEND_BYTES, len(frames), *palette,
                          *((0,) * (16 - len(palette)))) + directory + payload
+    packet += struct.pack('>4sHBBI', b'ADD2', 0, WIDTH, HEIGHT, 0) + bytes(16 * 256)
     if len(packet) > 65536:
         raise inputs.InputError(f'Muzzle FX overlays exceed the fixed ROM budget ({len(packet)} bytes)')
     return packet, {'sha256': hashlib.sha256(packet).hexdigest(), 'bytes': len(packet), 'variants': bindings,
+                    'resolution': [WIDTH, HEIGHT], 'unique_payloads': len(shared), 'encoding': 'row-packed 4-bit additive indices',
                     'scope': 'First three 30 Hz ticks of air-compatible first-person additive flashes. One sprite per '
                              'source emitter row. Source plane orientation, sprite proportions and registration are '
                              'projected before downsampling. Mean size and timing, first available source sequence '
-                             'and ordered opacity approximate source playback.'}
+                             'approximate source playback. Add-mode RGB layers accumulate with saturation; '
+                             'the cartridge binds a destination-dependent RGB555 addition lookup to each map palette. '
+                             'Original particle shader modulation beyond the recorded tint remains unverified.'}
+
+
+def palette_hash(words):
+    value = 2166136261
+    for word in words:
+        for byte in (word >> 8, word & 255):
+            value = ((value ^ byte) * 16777619) & 0xffffffff
+    return value
+
+
+def bind_palette(packet, textures, sky, *, pink=False, cancelled=lambda: False):
+    """Bind additive light to the exact map palette without a runtime lookup allocation."""
+    packed = packet.startswith(b'MFX3')
+    if not packed and not packet.startswith(b'MFX2'):
+        return packet
+    if (len(packet) < 44 + BLEND_BYTES or len(packet) > 65536 or
+            struct.unpack_from('>I', packet, 4)[0] != len(packet) or
+            packet[-BLEND_BYTES:-BLEND_BYTES + 4] != (b'ADD2' if packed else b'ADD1')):
+        raise inputs.InputError('Additive muzzle packet has invalid bounds')
+    if not textures or len(textures) < 64 or textures[:4] != b'TXP5':
+        raise inputs.InputError('Additive muzzle binding requires a direct texture palette')
+    count = struct.unpack_from('>I', textures, 20)[0]
+    offset = struct.unpack_from('>I', textures, 28)[0]
+    if not 2 <= count <= 252 or offset > len(textures) - 2 * count:
+        raise inputs.InputError('Additive muzzle texture palette has invalid bounds')
+    words = list(struct.unpack_from(f'>{count}H', textures, offset))
+    if sky:
+        if len(sky) < 20 or sky[:4] != b'SKY1':
+            raise inputs.InputError('Additive muzzle sky palette is invalid')
+        first, size = struct.unpack_from('>2I', sky, 12)
+        if first != count or size > 253 - count or 20 + 2 * size > len(sky):
+            raise inputs.InputError('Additive muzzle sky palette has invalid bounds')
+        words.extend(struct.unpack_from(f'>{size}H', sky, 20))
+    if any(word & 0x8000 for word in words):
+        raise inputs.InputError('Additive muzzle palette is not RGB555')
+    if pink:
+        words[0] = 0x723f
+    rgb = tuple(texturebake._channels(word) for word in words)
+    rows = {}
+    lookup = bytearray()
+    for word in struct.unpack_from('>16H', packet, 12):
+        inputs._check_cancel(cancelled)
+        if word & 0x8000:
+            raise inputs.InputError('Additive muzzle emission is not RGB555')
+        if word not in rows:
+            row = bytearray(range(256))
+            if word:
+                light = texturebake._channels(word)
+                for index, background in enumerate(rgb):
+                    target = tuple(min(31, a + b) for a, b in zip(light, background))
+                    row[index] = min(range(len(rgb)), key=lambda j: (
+                        sum((a - b) ** 2 for a, b in zip(target, rgb[j])), j != index, j))
+            rows[word] = row
+        lookup.extend(rows[word])
+    if packed:
+        width, height = packet[-BLEND_BYTES + 6:-BLEND_BYTES + 8]
+        if not 1 <= width <= 80 or not 1 <= height <= 56:
+            raise inputs.InputError('Packed muzzle resolution is outside native bounds')
+        binding = struct.pack('>4sHBBI', b'ADD2', len(words), width, height, palette_hash(words))
+    else:
+        binding = struct.pack('>4s2I', b'ADD1', len(words), palette_hash(words))
+    return packet[:-BLEND_BYTES] + binding + lookup

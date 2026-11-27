@@ -12,6 +12,9 @@ from .gameplay import _fields, _global_records, _one, _record, _source
 GROUPS = frozenset(('effe', 'proj', 'part', 'pctl', 'cont', 'ligh', 'deca'))
 MAX_TEXTURE = 48
 MAX_ATLAS = 4 << 20
+SHIELD_NOISE_PATH = 'characters\\elite\\bitmaps\\plasma shield noise'
+SHIELD_NOISE_SIDE = 16
+SHIELD_NOISE_CHUNK_BYTES = 12 + SHIELD_NOISE_SIDE * SHIELD_NOISE_SIDE
 
 
 def _links(fields):
@@ -64,7 +67,8 @@ def _sprite_sequences(record):
         yield fields['bitmap'], _one(fields, 'first sequence index'), count, {
             name: fields[name] for name in ('animation rate', 'orientation', 'framebuffer blend function',
                                              'lifespan', 'minimum size', 'initial sequence count',
-                                             'looping sequence count', 'final sequence count') if name in fields}
+                                             'looping sequence count', 'final sequence count', 'flags',
+                                             'radius animation', 'shader flags') if name in fields}
     elif record.group == 'pctl':
         for particle in fields['particle types']:
             for row in _fields(particle)['particle states']:
@@ -115,16 +119,22 @@ class SpriteCook:
         self.sequence_ids = {}
         self.planes = {}
 
-    def sequence(self, document, reference, index):
+    def sequence(self, document, reference, index, *, early_frames=0):
         key = (document.observation.file.alias, reference['datum'], index)
         if key in self.sequence_ids:
-            return self.sequence_ids[key]
+            slot = self.sequence_ids[key]
+            result = self.sequences[slot]
+            present = {row['source_frame'] for row in result['frames'] + result.get('early_frames', [])}
+            if all(i in present for i in range(min(early_frames, result.get('source_frame_count', 0)))):
+                return slot
+        else:
+            result = {'alias': key[0], 'source': None, 'sequence': index, 'frames': []}
+            slot = len(self.sequences)
+            self.sequences.append(result)
+            self.sequence_ids[key] = slot
         tag = tagrecords.read_tag(document, reference['datum'], self.schemas, self.cancelled)
         rows = _fields(tag.fields)['bitmap group sequence']
-        result = {'alias': key[0], 'source': _source(tag), 'sequence': index, 'frames': []}
-        slot = len(self.sequences)
-        self.sequences.append(result)
-        self.sequence_ids[key] = slot
+        result['source'] = _source(tag)
         if not 0 <= index < len(rows):
             result['unsupported'] = 'Original bitmap sequence is absent'
             return slot
@@ -144,12 +154,20 @@ class SpriteCook:
             return slot
         records = bitmaps.records(document, tag.datum, self.schemas, self.cancelled)
         samples = range(len(frames)) if len(frames) <= 4 else (0, len(frames) // 3, len(frames) * 2 // 3, len(frames) - 1)
-        for sample in samples:
+        present = {row['source_frame'] for row in result['frames'] + result.get('early_frames', [])}
+        # Preserve the existing sparse samples for long-lived effect consumers.
+        # Tick-animated muzzle consumers also need their exact initial updates.
+        pending = [(sample, result['frames']) for sample in samples if sample not in present]
+        if early_frames:
+            extra = result.setdefault('early_frames', [])
+            pending += [(sample, extra) for sample in range(min(early_frames, len(frames)))
+                        if sample not in present and sample not in samples]
+        for sample, destination in pending:
             inputs._check_cancel(self.cancelled)
             number, uv, registration = frames[sample]
             frame = {'source_frame': sample, 'bitmap_index': number, 'source_uv': uv,
                      'source_registration_point': registration}
-            result['frames'].append(frame)
+            destination.append(frame)
             if not 0 <= number < len(records):
                 frame['unsupported'] = 'Original bitmap index is invalid'
                 continue
@@ -179,7 +197,13 @@ class SpriteCook:
             if bounds[0] >= bounds[2] or bounds[1] >= bounds[3]:
                 raise bitmaps.BitmapUnsupported('Original sprite UV resolves to an empty rectangle')
             image = image.crop(bounds)
-        image.thumbnail((MAX_TEXTURE, MAX_TEXTURE), Image.Resampling.LANCZOS)
+        # Texture filtering samples RGB and alpha independently before blending.
+        # RGBA resizing premultiplies alpha and would discard additive RGB.
+        rgb = image.convert('RGB')
+        rgb.thumbnail((MAX_TEXTURE, MAX_TEXTURE), Image.Resampling.LANCZOS)
+        alpha = image.getchannel('A').resize(rgb.size, Image.Resampling.LANCZOS)
+        image = rgb.convert('RGBA')
+        image.putalpha(alpha)
         rgba = image.tobytes()
         if len(rgba) > MAX_ATLAS - len(self.atlas):
             raise inputs.InputError('Sampled FX atlas exceeds its conversion budget')
@@ -209,7 +233,9 @@ def _visit(document, roots, cook, nodes):
                 frames.append({'binding': bitmap, 'first': first, 'count': count, 'source_settings': settings,
                                'unsupported': 'Original sequence binding has no bounded sprite range'})
                 continue
-            sequences = [cook.sequence(document, bitmap, index) for index in range(first, first + count)]
+            early = 3 if settings.get('flags', (0,))[0] & 8 else 0
+            sequences = [cook.sequence(document, bitmap, index, early_frames=early)
+                         for index in range(first, first + count)]
             frames.append({'sequences': sequences, 'source_settings': settings})
         node = {'alias': alias, 'record': _source(record), 'group': record.group,
                 'links': [{'field': field, **dep} for field, dep in links], 'sprite_bindings': frames}
@@ -220,7 +246,85 @@ def _visit(document, roots, cook, nodes):
         pending.extend(dep for _, dep in reversed(links) if dep['group'] in GROUPS)
 
 
+def _morton3d(x, y, z, bits):
+    address = 0
+    for bit in range(bits):
+        address |= ((x >> bit) & 1) << (3 * bit)
+        address |= ((y >> bit) & 1) << (3 * bit + 1)
+        address |= ((z >> bit) & 1) << (3 * bit + 2)
+    return address
+
+
+def extract_shield_noise(document, schemas, external=None, cancelled=lambda: False):
+    """Extract a deterministic 16x16 (0..15) tile from the owned 3D plasma shield noise bitmap."""
+    tag = next((row for row in document.tags if row.group == 'bitm' and row.path == SHIELD_NOISE_PATH), None)
+    if tag is None:
+        raise inputs.InputError('Owned plasma shield noise bitmap is missing from source cache')
+    records = bitmaps.records(document, tag.datum, schemas, cancelled)
+    if not records:
+        raise inputs.InputError('Owned plasma shield noise bitmap has no image record')
+    record = records[0]
+    if record.type != 1 or record.width != 32 or record.height != 32 or record.depth != 32:
+        raise inputs.InputError('Owned plasma shield noise bitmap differs from the verified 32x32x32 volume')
+    size = record.level_bytes(0)
+    if size > record.bytes:
+        raise inputs.InputError('Owned plasma shield noise payload exceeds its source record')
+    if record.flags & 256:
+        if external is None:
+            raise inputs.InputError('External plasma shield noise bitmap requires its verified resource file')
+        raw = external.read(record.offset, size)
+    else:
+        if record.offset < 2048 or record.offset + size > len(document.data):
+            raise inputs.InputError('Owned plasma shield noise payload exceeds its source cache')
+        raw = document.data[record.offset:record.offset + size]
+    inputs._check_cancel(cancelled)
+    if record.format == 3 and (record.flags & 8):
+        # Xbox A8Y8 3D Morton-swizzled volume: Y luminance byte at even offsets.
+        slice0 = [raw[_morton3d(x, y, 0, 5) * 2] for y in range(32) for x in range(32)]
+    elif record.format == 11 and not (record.flags & 8):
+        # PC linear A8R8G8B8 volume: R luminance byte at offset +2.
+        slice0 = [raw[(y * 32 + x) * 4 + 2] for y in range(32) for x in range(32)]
+    else:
+        raise inputs.InputError('Owned plasma shield noise bitmap uses an unsupported source encoding')
+    down = []
+    for y in range(SHIELD_NOISE_SIDE):
+        row0 = (2 * y) * 32
+        row1 = (2 * y + 1) * 32
+        for x in range(SHIELD_NOISE_SIDE):
+            total = slice0[row0 + 2 * x] + slice0[row0 + 2 * x + 1] + slice0[row1 + 2 * x] + slice0[row1 + 2 * x + 1]
+            down.append((total + 2) // 4)
+    lo, hi = min(down), max(down)
+    span = hi - lo
+    if span <= 0:
+        raise inputs.InputError('Owned plasma shield noise tile has zero dynamic range')
+    tile = bytes(((value - lo) * 15 + span // 2) // span for value in down)
+    return tile, {
+        'source': {'datum': tag.datum, 'group': tag.group, 'path': tag.path},
+        'cache_alias': document.observation.file.alias,
+        'source_shape': [record.width, record.height, record.depth],
+        'source_format': record.format,
+        'source_bytes_sha256': hashlib.sha256(raw).hexdigest(),
+        'width': SHIELD_NOISE_SIDE, 'height': SHIELD_NOISE_SIDE, 'max_level': 15,
+        'min_source': lo, 'max_source': hi,
+        'tile_sha256': hashlib.sha256(tile).hexdigest(),
+        'tile_hex': tile.hex(),
+    }
+
+
+def pack_shield_noise(tile):
+    import struct
+
+    if not isinstance(tile, (bytes, bytearray)) or len(tile) != SHIELD_NOISE_SIDE * SHIELD_NOISE_SIDE:
+        raise inputs.InputError('Shield noise tile must contain exactly 256 samples')
+    if any(value > 15 for value in tile):
+        raise inputs.InputError('Shield noise sample exceeds 4-bit range')
+    return struct.pack('>4sI4B', b'SHN1', SHIELD_NOISE_CHUNK_BYTES,
+                       SHIELD_NOISE_SIDE, SHIELD_NOISE_SIDE, 15, 0) + bytes(tile)
+
+
 def bake_fx(observations, expected, schemas=None, cancelled=lambda: False):
+    # A missing or mismatched decoder is not an unsupported source format.
+    bitmaps.pillow_image()
     schemas = schemas or layouts.LayoutCatalog()
     selected = {row.file.alias: row for row in observations}
     aliases = tuple(dict.fromkeys(alias for alias, _ in sandbox.WEAPONS))
@@ -248,15 +352,17 @@ def bake_fx(observations, expected, schemas=None, cancelled=lambda: False):
             projectile = _fields(row)['projectile']
             _visit(document, [projectile], cook, nodes)
             grenades.append({'id': grenade_id, 'projectile': projectile})
+        _, shield_noise = extract_shield_noise(document, schemas, external, cancelled)
         actors = {alias: _actor_bindings(doc, schemas, cancelled) for alias, doc in documents.items()}
     atlas = bytes(cook.atlas)
     return atlas, {'schema': 2, 'source_cache_sha256': {alias: expected[alias] for alias in aliases},
                    'bitmap_resource_sha256': expected[bitmap.file.alias], 'globals': _source(globals_record),
                    'weapons': weapons, 'grenades': grenades, 'records': list(nodes.values()),
                    'sequences': cook.sequences, 'atlas_bytes': len(atlas), 'atlas_sha256': hashlib.sha256(atlas).hexdigest(),
+                   'shield_noise': shield_noise,
                    'third_person': actors,
-                   'scope': 'Source FX event, particle and trail settings with sampled RGBA frames and third-person '
-                            'animation bindings. The native grenade subset is recorded separately.'}
+                   'scope': 'Source FX event, particle and trail settings with sampled RGBA frames, owned plasma '
+                            'shield noise tile and third-person animation bindings. The native grenade subset is recorded separately.'}
 
 
 def write_fx(bake, output, *, mounted=None):
@@ -269,6 +375,13 @@ def write_fx(bake, output, *, mounted=None):
         packet, evidence = mounted
         bindings = {**bindings, 'legacy_sha256': bindings['sha256'], 'mounted': evidence}
         native += packet
+        bindings.update(sha256=hashlib.sha256(native).hexdigest(), bytes=len(native))
+    if receipt.get('shield_noise'):
+        tile = bytes.fromhex(receipt['shield_noise']['tile_hex'])
+        chunk = pack_shield_noise(tile)
+        native += chunk
+        bindings = {**bindings, 'shield_noise_bytes': len(chunk),
+                    'shield_noise_sha256': hashlib.sha256(chunk).hexdigest()}
         bindings.update(sha256=hashlib.sha256(native).hexdigest(), bytes=len(native))
     receipt['native_grenade_fx'] = bindings
     (output / 'gameplay-fx.rgba').write_bytes(atlas)

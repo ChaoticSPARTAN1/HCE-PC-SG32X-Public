@@ -11,7 +11,7 @@ from .gameplay import _fields, _one, _references, _source
 
 
 SIZE = 96
-PALETTE_LIMIT = 253
+PALETTE_LIMIT = 246
 # Axes in atlas order, expressed as signed one-based source XYZ indices.
 CUBE = ((2, -3, 1), (-2, -3, -1), (-1, -3, 2), (1, -3, -2),
         (2, 1, 3), (2, -1, -3))
@@ -219,12 +219,16 @@ def bake_sky(document, schemas, external, palette, cancelled):
     tags = tuple(_sky_tags(document, schemas))
     if not tags:
         return None, {'included': False, 'reason': 'No source sky tags'}
-    if len(tags) != 1 or tags[0] is None:
-        return None, {'included': False, 'reason': 'Source requires cluster-specific sky selection',
-                      'skies': [tag.path if tag else None for tag in tags]}
-    tag = tagrecords.read_tag(document, tags[0].datum, schemas, cancelled)
+    primary = next((tag for tag in tags if tag is not None), None)
+    if primary is None:
+        return None, {'included': False, 'reason': 'No source sky tags',
+                      'skies': [None for _ in tags]}
+    tag = tagrecords.read_tag(document, primary.datum, schemas, cancelled)
     source = _fields(tag.fields)['model']
     receipt = {'sky': _source(tag), 'model_binding': source}
+    if len(tags) > 1:
+        receipt['skies'] = [t.path if t else None for t in tags]
+        receipt['selected_sky_index'] = tags.index(primary)
     if source['group'] is None:
         return None, {**receipt, 'included': False, 'reason': 'Source sky has no visual model'}
     model = models.decode_model(document, source['datum'], schemas, cancelled)

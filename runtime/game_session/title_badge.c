@@ -2,6 +2,9 @@
 
 enum { WIDTH = 96, HEIGHT = 44, HEADER = 40, PALETTE_BASE = 208 };
 
+#if defined(__sh__) && defined(__GNUC__) && !defined(__clang__)
+__attribute__((optimize("Os")))
+#endif
 bool title_badge_open(const uint8_t *data, uint32_t bytes, TitleBadge *out)
 {
     if (!data || !out || bytes != HEADER + WIDTH * HEIGHT / 2 || data[0] != 'T' || data[1] != 'B' ||

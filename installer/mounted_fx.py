@@ -4,7 +4,7 @@ from collections import Counter
 import hashlib
 import struct
 
-from . import bitmaps, cache, gameplay_vehicles, inputs, layouts, sandbox, texturebake
+from . import bitmaps, cache, gameplay_vehicles, inputs, layouts, sandbox, texturebake, world_fx
 from .game_fx_packet import SIZE
 from .gameplay import _dependency, _fields, _one, _record, _source
 from .gameplay_fx import SpriteCook, _emission_settings, _visit
@@ -19,6 +19,7 @@ def _muzzle(document, weapon, effect, model_markers, cook, nodes, marker_name):
     for event in settings["events"]:
         if max(event["delay bounds"]):
             break
+        matches = []
         for row in event["particles"]:
             ref = row["particle type"]
             location = _one(row, "location")
@@ -31,11 +32,16 @@ def _muzzle(document, weapon, effect, model_markers, cook, nodes, marker_name):
             leaf = ref["path"].split("\\")[-1]
             if "flash" not in leaf and "charge" not in leaf:
                 continue
+            size = 2 * _mean(row["radius"])
+            matches.append((size, row, ref, name))
+        if matches:
+            # Prefer the largest visible immediate flash (e.g. Scorpion cannon flash large).
+            size, row, ref, name = max(matches, key=lambda item: item[0])
             _visit(document, [ref], cook, nodes)
             node = nodes[document.observation.file.alias, ref["datum"]]
             return node, {"effect": _source(effect), "weapon": _source(weapon), "marker": name,
                           "tint": tuple(_mean(v) for v in zip(row["tint lower bound"], row["tint upper bound"])),
-                          "size": 2 * _mean(row["radius"]), "mode": _one(row, "create")}
+                          "size": size, "mode": _one(row, "create")}
         if max(event["duration bounds"]):
             break
     return None
@@ -90,26 +96,19 @@ def _layer(candidate, cook, colors):
         for f in source:
             offset, length = f["rgba_offset"], f["rgba_bytes"]
             image = Image.frombytes("RGBA", (f["width"], f["height"]), bytes(cook.atlas[offset:offset+length]))
-            ratio = SIZE / max(image.size)
-            image = image.resize(tuple(max(1, round(v * ratio)) for v in image.size), Image.Resampling.LANCZOS)
-            canvas = Image.new("RGBA", (SIZE, SIZE))
-            canvas.paste(image, ((SIZE - image.width) // 2, (SIZE - image.height) // 2))
-            pixels = []
-            for r, g, b, a in canvas.get_flattened_data():
-                rgb = tuple(max(0, min(255, round(c * t))) for c, t in zip((r, g, b), tint[1:], strict=True))
-                alpha = a * tint[0] * (max(r, g, b) / 255 if additive else 1)
-                level = max(0, min(15, round(alpha * 15 / 255)))
-                color = texturebake._word(*rgb)
+            canvas = world_fx.fit_image(image, SIZE, upscale=True, additive=additive)
+            pixels = world_fx.pixels(canvas, tint, additive)
+            for color, level in pixels:
                 if level:
                     colors[color] += level
-                pixels.append((color, level))
             frames.append(pixels)
         if not any(level for frame in frames for _, level in frame):
             continue
         size_q16 = round(size * 65536)
-        return (frames, ticks, receipt["mode"], size_q16), {
+        return (frames, ticks, receipt["mode"] | (world_fx.ADDITIVE if additive else 0), size_q16), {
             **receipt, "particle": node["record"], "sequence": sequence["source"], "ticks": ticks,
             "size_q16": size_q16, "frames": [f["source_frame"] for f in source], "status": "Bound",
+            "additive": additive, "framebuffer_blend_function": _one(settings, "framebuffer blend function"),
         }
     return None, {**receipt, "status": "No supported visible source frames"}
 
@@ -131,8 +130,9 @@ def _pack_layers(magic, layers, colors):
         directory.extend(struct.pack(">4BII", len(frames), ticks, mode, 0, size, start + len(payload)))
         for frame in frames:
             payload.extend((remap[color] << 4 | alpha) if alpha else 0 for color, alpha in frame)
-    return (struct.pack(">4s3I16H", magic, start + len(payload), len(layers), SIZE,
-                        *palette, *([0] * (16 - len(palette)))) + directory + payload)
+    packet = (struct.pack(">4s3I16H", magic, start + len(payload), len(layers), SIZE,
+                         *palette, *([0] * (16 - len(palette)))) + directory + payload)
+    return world_fx.append_blend(packet)
 
 
 def _tracer_origin(document, weapon, schemas, cancelled):
@@ -256,9 +256,11 @@ def bake_mounted_fx(observations, expected, cancelled):
             model = _dependency(document, fields["model"], schemas, cancelled)
             model_fields, transforms = gameplay_vehicles._model_pose(model)
             markers = gameplay_vehicles._markers(model_fields, transforms)
-            # The Banshee fuel-rod effect itself still names the primary flash marker.
-            # Its projectile launch independently uses the compiled secondary trigger marker.
-            marker = "secondary trigger" if trigger_index and identity == 2 else "primary trigger"
+            # The Scorpion primary 90mm cannon emits its flash on the "cannon flash" marker,
+            # while its coaxial MG uses "secondary trigger". The Banshee fuel-rod effect still
+            # names the primary flash marker.
+            marker = ("secondary trigger" if trigger_index and identity == 2 else
+                      "cannon flash" if not trigger_index and identity == 2 else "primary trigger")
             muzzle = _muzzle(document, weapon, _dependency(document, firing, schemas, cancelled), markers,
                              cook, nodes, marker) if firing and firing["group"] == "effe" else None
             impact = _impact(document, projectile, _dependency(document, impact_ref, schemas, cancelled),

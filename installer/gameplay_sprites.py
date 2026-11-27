@@ -435,6 +435,8 @@ def bake_sprites(observations, expected_hashes, schemas=None, cancelled=lambda: 
                         pitch = 0.15
                     views = tuple((sprite.angle, sprite.width, sprite.height, sprite.angle % 8 * math.tau / 8, pitch, 0)
                                   for sprite in produced)
+                if kind == VEHICLE and identity in (1, sandbox.BANSHEE_ID):
+                    produced = tuple(_lift_covenant_purple(sp) for sp in produced)
                 sprites.extend(produced)
                 receipts.append({"kind": kind, "id": identity, "alias": alias,
                                  "cache_sha256": expected_hashes[alias], "owner": _source(record), **bound[3],
@@ -468,6 +470,23 @@ def bake_sprites(observations, expected_hashes, schemas=None, cancelled=lambda: 
                  "First-person arms, source animation sampling, reticles, shader multipass/reflections, tint masks, "
                  "additional turret poses, rider composition and driven/damaged animation are pending.",
     })
+
+
+def _lift_covenant_purple(sprite):
+    """Apply Halo CE metallic Covenant purple sheen to raw dark diffuse Ghost/Banshee hulls."""
+    raw = bytearray(sprite.rgba)
+    for i in range(0, len(raw), 4):
+        if raw[i + 3] < 128:
+            continue
+        r, g, b = raw[i], raw[i + 1], raw[i + 2]
+        # Target Covenant purple-violet hull texels (preserve pure black trim & warm metal/orange lights).
+        if b >= g and (b > g + 2 or (r >= g and max(r, b) >= 22)) and max(r, g, b) >= 18:
+            lum = (r + g + 2 * b) / 4.0
+            raw[i] = min(255, int(round(lum * 1.95 + 34)))
+            raw[i + 1] = min(255, int(round(lum * 1.15 + 12)))
+            raw[i + 2] = min(255, int(round(lum * 2.55 + 56)))
+    return Sprite(sprite.kind, sprite.identity, sprite.angle, sprite.width, sprite.height,
+                  bytes(raw), sprite.dimensions, sprite.armor, sprite.emissive)
 
 
 def write_sprites(bake, output):

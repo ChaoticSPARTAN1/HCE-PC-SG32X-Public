@@ -6,15 +6,15 @@ from .game_install import convert_maps, prepare_game
 def main() -> int:
     parser = argparse.ArgumentParser(description="HCE+PC-SG32X owned-input installer")
     parser.add_argument("--gui", action="store_true")
-    parser.add_argument("--xbox-input")
-    parser.add_argument("--pc-input")
+    parser.add_argument("--xbox-input", help="Owned Xbox CE ISO (.iso/.xiso) or extracted maps folder")
+    parser.add_argument("--pc-input", help="Owned PC Halo maps folder")
     parser.add_argument("--output")
     parser.add_argument("--startup-binary", help="User-supplied 32X startup binary for cartridge builds")
     parser.add_argument("--title-badge", help="Optional user-supplied PNG for the animated 32X title badge")
     parser.add_argument("--banshee-bake", help="Reuse a verified sprite bake for the included PC Banshee")
     parser.add_argument("--pc-vehicle-bake", help="Reuse verified sprite bakes for the included PC Banshee, Rocket Warthog and turret")
     parser.add_argument("--streamed-everdrive", action="store_true",
-                        help="Also build an EverDrive launcher and all-map data pack")
+                        help="Also build EverDrive and Pocket launchers with a shared all-map data pack")
     operation_group = parser.add_mutually_exclusive_group()
     operation_group.add_argument("--inspect-inputs", action="store_true",
                         help="Inspect and hash sources without claiming a game build")

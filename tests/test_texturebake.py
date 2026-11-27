@@ -104,6 +104,218 @@ class TextureBakeTests(unittest.TestCase):
         with self.assertRaises(inputs.InputCancelled):
             texturebake.index_patches(({"source_face": 0},), (0,), 16, cancelled=lambda: True)
 
+    def test_extended_world_shader_samplers_swat_sgla_sotr_schi_scex(self):
+        from types import SimpleNamespace
+
+        bitmaps_by_datum = {
+            1: image(1, 1, (200, 200, 200, 255)),
+            2: image(1, 1, (255, 255, 255, 128)),
+            3: image(1, 1, (100, 100, 100, 255)),
+            4: image(1, 1, (0, 0, 0, 200)),  # alpha-only mask for alpha_replicate
+            5: image(1, 1, (120, 180, 240, 255)),
+        }
+        decode = lambda datum, page: bitmaps_by_datum[datum]
+
+        # swat: base map tinted by perpendicular/parallel water tint colors
+        swat = SimpleNamespace(group="swat", fields=(
+            {"name": "base map", "dependency": {"datum": 1}},
+            {"name": "view perpendicular tint color", "values": (0.2, 0.5, 1.0)},
+            {"name": "view parallel tint color", "values": (0.2, 0.5, 1.0)},
+        ))
+        fn, self_lit, alpha_mask = texturebake._build_shader_sampler(swat, decode)
+        self.assertFalse(self_lit)
+        self.assertFalse(alpha_mask)
+        self.assertEqual(fn(0.5, 0.5), (40, 100, 200, 255))
+
+        # sgla: diffuse RGB blended with background tint color by diffuse alpha
+        sgla = SimpleNamespace(group="sgla", fields=(
+            {"name": "diffuse map", "dependency": {"datum": 2}},
+            {"name": "diffuse map scale", "values": (1.0,)},
+            {"name": "background tint color", "values": (0.0, 0.5, 1.0)},
+            {"name": "tint color", "values": (0.0, 0.0, 0.0)},
+            {"name": "perpendicular tint color", "values": (0.0, 0.0, 0.0)},
+        ))
+        fn, self_lit, alpha_mask = texturebake._build_shader_sampler(sgla, decode)
+        self.assertFalse(self_lit)
+        self.assertFalse(alpha_mask)
+        r, g, b, a = fn(0.5, 0.5)
+        self.assertEqual(a, 255)
+        self.assertGreater(b, g)
+        self.assertGreater(g, r)
+
+        # sotr: additive light panel tinted by tint color, self-lit
+        sotr = SimpleNamespace(group="sotr", fields=(
+            {"name": "framebuffer blend function", "values": (3,)},
+            {"name": "tint color", "values": (1.0, 0.5, 0.0)},
+            {"name": "color of emitted light", "values": (0.0, 0.0, 0.0)},
+            {"name": "maps", "records": ((
+                {"name": "map", "dependency": {"datum": 1}},
+                {"name": "map u scale", "values": (1.0,)},
+                {"name": "map v scale", "values": (1.0,)},
+                {"name": "map u offset", "values": (0.0,)},
+                {"name": "map v offset", "values": (0.0,)},
+                {"name": "flags", "values": (0,)},
+            ),)},
+        ))
+        fn, self_lit, alpha_mask = texturebake._build_shader_sampler(sotr, decode)
+        self.assertTrue(self_lit)
+        self.assertTrue(alpha_mask)
+        self.assertEqual(fn(0.5, 0.5), (200, 100, 0, 255))
+        # Dark background texels on additive shaders stay transparent (a=0) instead of solid black walls.
+        sotr_dark = SimpleNamespace(group="sotr", fields=(
+            {"name": "framebuffer blend function", "values": (3,)},
+            {"name": "tint color", "values": (0.0, 0.0, 0.0)},
+            {"name": "color of emitted light", "values": (0.0, 0.0, 0.0)},
+            {"name": "maps", "records": ((
+                {"name": "map", "dependency": {"datum": 4}},
+                {"name": "map u scale", "values": (1.0,)},
+                {"name": "map v scale", "values": (1.0,)},
+                {"name": "map u offset", "values": (0.0,)},
+                {"name": "map v offset", "values": (0.0,)},
+                {"name": "flags", "values": (0,)},
+            ),)},
+        ))
+        fn_d, sl_d, am_d = texturebake._build_shader_sampler(sotr_dark, decode)
+        self.assertTrue(sl_d and am_d)
+        self.assertEqual(fn_d(0.5, 0.5), (0, 0, 0, 0))
+        uv = ((0.5, 0.5),) * 3
+        raw_d, _ = texturebake.triangle_patch_sampler(fn_d, uv, (), 16, alpha_mask=am_d, self_lit=sl_d)
+        self.assertTrue(all(a == 0 for a in raw_d[3::4]))
+
+        # scex: multi-stage waterfall with alpha_replicate stage 0 + multiply stage 1
+        scex = SimpleNamespace(group="scex", fields=(
+            {"name": "framebuffer blend function", "values": (0,)},
+            {"name": "tint color", "values": (0.0, 0.0, 0.0)},
+            {"name": "color of emitted light", "values": (0.0, 0.0, 0.0)},
+            {"name": "maps 4 stage", "records": (
+                (
+                    {"name": "map", "dependency": {"datum": 4}},
+                    {"name": "map u scale", "values": (1.0,)},
+                    {"name": "map v scale", "values": (1.0,)},
+                    {"name": "map u offset", "values": (0.0,)},
+                    {"name": "map v offset", "values": (0.0,)},
+                    {"name": "color function", "values": (2,)},
+                    {"name": "alpha function", "values": (2,)},
+                    {"name": "flags", "values": (2,)},  # alpha replicate
+                ),
+                (
+                    {"name": "map", "dependency": {"datum": 5}},
+                    {"name": "map u scale", "values": (1.0,)},
+                    {"name": "map v scale", "values": (1.0,)},
+                    {"name": "map u offset", "values": (0.0,)},
+                    {"name": "map v offset", "values": (0.0,)},
+                    {"name": "color function", "values": (0,)},
+                    {"name": "alpha function", "values": (0,)},
+                    {"name": "flags", "values": (0,)},
+                ),
+            )},
+        ))
+        fn, self_lit, alpha_mask = texturebake._build_shader_sampler(scex, decode)
+        self.assertFalse(self_lit)
+        self.assertTrue(alpha_mask)
+        uv = ((0.5, 0.5),) * 3
+        raw, baked = texturebake.triangle_patch_sampler(fn, uv, (), 16, alpha_mask=alpha_mask, self_lit=self_lit)
+        self.assertEqual(len(raw), 16 * 16 * 4)
+        self.assertEqual(raw, baked)
+        self.assertEqual(raw[3], 255)
+        self.assertGreater(raw[2], raw[0])
+
+    def test_neutral_world_faces_omits_zero_rgb_and_unbound_additive_only(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from installer import game_sky, teleporter_materials
+
+        def make_shader(datum, group, blend, map_datum):
+            maps = ([{"name": "map", "dependency": {"group": "bitm" if map_datum != texturebake.MISSING else None,
+                                                    "datum": map_datum}}],)
+            return SimpleNamespace(
+                datum=datum, group=group, path=f"test/{datum}", source_records_sha256="0" * 64,
+                fields=(
+                    {"name": "framebuffer blend function", "values": (blend,)},
+                    {"name": "extra layers", "records": ()},
+                    {"name": "lens flare", "dependency": {"group": None, "datum": texturebake.MISSING}},
+                    {"name": "maps", "records": maps},
+                    {"name": "stages", "records": ()},
+                ),
+            )
+
+        shaders = {
+            10: make_shader(10, "sotr", 3, 100),  # zero-RGB additive -> neutral
+            11: make_shader(11, "schi", 3, texturebake.MISSING),  # unbound additive -> neutral
+            12: make_shader(12, "sotr", 3, 101),  # visible additive -> NOT neutral
+            13: make_shader(13, "schi", 0, 100),  # alpha blend (not additive) -> NOT neutral
+        }
+        bsp = SimpleNamespace(materials=(
+            SimpleNamespace(shader_group="sotr", shader_datum=10, first_surface=0, surface_count=2),
+            SimpleNamespace(shader_group="schi", shader_datum=11, first_surface=2, surface_count=3),
+            SimpleNamespace(shader_group="sotr", shader_datum=12, first_surface=5, surface_count=2),
+            SimpleNamespace(shader_group="schi", shader_datum=13, first_surface=7, surface_count=1),
+        ))
+        planes = {
+            100: {"rgba": bytes((0, 0, 0, 255)) * 4, "rgba_sha256": "a" * 64},
+            101: {"rgba": bytes((255, 200, 100, 255)) * 4, "rgba_sha256": "b" * 64},
+        }
+        rec100, rec101 = SimpleNamespace(index=0, mipmaps=0), SimpleNamespace(index=1, mipmaps=0)
+        with mock.patch("installer.materials.read_shader", side_effect=lambda d, datum, s, c: shaders[datum]), \
+             mock.patch("installer.bitmaps.records", side_effect=lambda d, datum, s, c: (rec100 if datum == 100 else rec101,)), \
+             mock.patch("installer.bitmaps.decode_plane", side_effect=lambda d, r, l, e, c: planes[100 if r is rec100 else 101]):
+            records, neutral = teleporter_materials.find_neutral_world_faces(None, bsp, None, None)
+        self.assertEqual(neutral, frozenset((0, 1, 2, 3, 4)))
+        self.assertEqual(len(records), 2)
+
+        # Multi-sky maps pick the primary non-None sky tag cleanly instead of rejecting len(tags) > 1.
+        sky0 = SimpleNamespace(datum=77, path="sky/primary")
+        sky1 = SimpleNamespace(datum=78, path="sky/secondary")
+        sky_tag = SimpleNamespace(datum=77, path="sky/primary", source_records_sha256="c" * 64,
+                                  fields=({"name": "model", "dependency": {"group": None, "datum": texturebake.MISSING}},))
+        with mock.patch("installer.game_sky._sky_tags", return_value=(sky0, sky1)), \
+             mock.patch("installer.tagrecords.read_tag", return_value=sky_tag):
+            packet, receipt = game_sky.bake_sky(None, None, None, (0,), lambda: False)
+        self.assertIsNone(packet)
+        self.assertEqual(receipt["reason"], "Source sky has no visual model")
+        self.assertEqual(receipt["selected_sky_index"], 0)
+        self.assertEqual(receipt["skies"], ["sky/primary", "sky/secondary"])
+
+    def test_xbox_dxt_subblock_zero_rgb_classified_neutral(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from installer import teleporter_materials
+
+        def make_dxt1_rec(offset, mipmaps=2):
+            return bitmaps.BitmapRecord(
+                datum=42, index=0, width=4, height=4, depth=1, type=0,
+                format=14, flags=0, registration=(0, 0),
+                mipmaps=mipmaps, offset=offset, bytes=24,
+            )
+
+        # 4x4 mip (8B) + 2x2 mip (8B) + 1x1 mip (8B), all zero RGB endpoints at offset 2048.
+        data_zero = bytearray(2048 + 24)
+        doc_zero = SimpleNamespace(
+            observation=SimpleNamespace(header={"version": 5}),
+            data=bytes(data_zero),
+        )
+        # Non-zero color0 endpoint in 2x2 sub-block (offset 2048 + 8) must reject neutrality.
+        data_lit = bytearray(data_zero)
+        data_lit[2048 + 8:2048 + 10] = b"\xff\xff"
+        doc_lit = SimpleNamespace(
+            observation=SimpleNamespace(header={"version": 5}),
+            data=bytes(data_lit),
+        )
+        rec = make_dxt1_rec(2048, mipmaps=2)
+        plane_zero = {"rgba": bytes((0, 0, 0, 255)) * 16, "rgba_sha256": "0" * 64}
+
+        def decode_only_4x4(doc, r, level, ext, cancel):
+            if level > 0:
+                raise bitmaps.BitmapUnsupported("Xbox DXT mip smaller than 4x4")
+            return plane_zero
+
+        with mock.patch("installer.bitmaps.records", return_value=(rec,)), \
+             mock.patch("installer.bitmaps.decode_plane", side_effect=decode_only_4x4):
+            digests_zero = teleporter_materials._all_zero_rgb_mips(doc_zero, 42, None, None, {}, lambda: False)
+            digests_lit = teleporter_materials._all_zero_rgb_mips(doc_lit, 42, None, None, {}, lambda: False)
+        self.assertEqual(digests_zero, ("0" * 64,))
+        self.assertEqual(digests_lit, ())
+
 
 if __name__ == '__main__':
     unittest.main()

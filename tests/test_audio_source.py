@@ -65,5 +65,15 @@ class AudioSourceTests(unittest.TestCase):
         with self.assertRaises(inputs.InputError):
             audio_source.decode_sound(replace(source, tags=tags), 2, self.schemas)
 
+    def test_root_permutations_helper(self):
+        sound = audio_source.decode_sound(sound_fixture(self.schemas), 2, self.schemas)
+        self.assertEqual(audio_source.root_permutations(sound), (0,))
+        split = replace(sound, permutations=(
+            replace(sound.permutations[0], permutation=0, next_permutation=2),
+            replace(sound.permutations[0], permutation=1, next_permutation=-1),
+            replace(sound.permutations[0], permutation=2, next_permutation=-1),
+        ))
+        self.assertEqual(audio_source.root_permutations(split), (0, 1))
+
 
 if __name__ == '__main__':unittest.main()

@@ -4,9 +4,9 @@ from fractions import Fraction
 from pathlib import Path
 ONE=1<<30;FREE=0x80000000;SOLID=0xffffffff
 class Tree(C.Structure):
- _fields_=[('data',C.POINTER(C.c_uint8))]+[(n,C.c_uint32) for n in ['bytes','nodes','planes','node_offset','plane_offset','margin','tag']]
+ _fields_=[('data',C.POINTER(C.c_uint8))]+[(n,C.c_uint32) for n in ['bytes','nodes','planes','node_offset','plane_offset','margin','tag','material_offset']]
 class Hit(C.Structure):
- _fields_=[(n,C.c_uint32) for n in ['blocked','fraction_q16','initial_overlap','visited']]
+ _fields_=[(n,C.c_uint32) for n in ['blocked','fraction_q16','initial_overlap','visited']]+[('entry_plane',C.c_int32)]
 def packet(nodes,planes,margin=4):
  po=32+12*len(nodes);size=po+16*len(planes)
  return struct.pack('>8I',0x4e434231,1,len(nodes),len(planes),32,po,size,margin)+b''.join(struct.pack('>3I',*n) for n in nodes)+b''.join(struct.pack('>4i',*p) for p in planes)

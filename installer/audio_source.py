@@ -37,6 +37,13 @@ class SourceSound:
                 "scope": "source records and bytes only; no runtime voice, loop or mixing implementation"}
 
 
+def root_permutations(sound, pitch_range=0):
+    """Return sorted root permutation indices for one pitch range."""
+    rows = [perm for perm in sound.permutations if perm.pitch_range == pitch_range]
+    continuations = {perm.next_permutation for perm in rows if perm.next_permutation != -1}
+    return tuple(sorted(perm.permutation for perm in rows if perm.permutation not in continuations))
+
+
 def _field(fields, name):
     for field in fields:
         if field["name"] == name:

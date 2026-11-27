@@ -12,7 +12,7 @@ const uint8_t *game_bank_window(unsigned page)
 {
     const GameBankBus bus = {
         (volatile uint16_t *)0x20004020u, (volatile const uint16_t *)0x20004006u,
-        (volatile uint8_t *)0xfffffe92u, (const uint8_t *)0x22380000u, 262144
+        (volatile uint8_t *)0xfffffe92u, (const uint8_t *)0x02380000u, 262144
     };
     const GameBankHooks hooks = {game_audio_service_park, game_audio_service_resume, 0};
     const uint8_t *window;

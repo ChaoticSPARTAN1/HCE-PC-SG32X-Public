@@ -105,6 +105,7 @@ int game_banked_textures_open(const uint8_t *data, uint32_t bytes, uint32_t rom_
 {
     GameBankTextures textures;
     uint32_t fixed_bytes = GAME_BANK_FIRST_PAGE * GAME_BANK_PAGE_BYTES;
+    uint8_t has_masked = 0;
     if (!data || !out || bytes < 64 || rom_bytes < fixed_bytes ||
         rom_bytes > GAME_BANK_PAGE_COUNT * GAME_BANK_PAGE_BYTES ||
         (rom_bytes & (GAME_BANK_PAGE_BYTES - 1)) || word(data) != BTX1 ||
@@ -133,7 +134,10 @@ int game_banked_textures_open(const uint8_t *data, uint32_t bytes, uint32_t rom_
         if (row[0] > 1 || row[1] >= textures.palette ||
             !ordinal_valid(&textures, halfword(row + 2)) || !ordinal_valid(&textures, halfword(row + 4)))
             return 0;
+        if (row[0] & 1u)
+            has_masked = 1;
     }
+    textures.has_masked = has_masked;
     *out = textures;
     return 1;
 }

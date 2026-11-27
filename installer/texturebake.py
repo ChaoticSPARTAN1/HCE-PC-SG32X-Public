@@ -97,6 +97,244 @@ def triangle_patch(base, texture_uv, lightmap_uv, size, lightmap=None, cancelled
     return bytes(raw), bytes(lit) if lightmap is not None else None
 
 
+def _chicago_combine(current, following, op, cur_alpha, nxt_alpha):
+    if op == 0:
+        return current
+    if op == 1:
+        return following
+    if op == 2:
+        return (current * following + 127) // 255
+    if op == 3:
+        return min(255, (current * following * 2 + 127) // 255)
+    if op == 4:
+        return min(255, current + following)
+    if op in (5, 6):
+        return max(0, min(255, current + following - 128))
+    if op == 7:
+        return max(0, current - following)
+    if op == 8:
+        return max(0, following - current)
+    if op == 9:
+        return (current * cur_alpha + following * (255 - cur_alpha) + 127) // 255
+    if op == 10:
+        return (current * (255 - cur_alpha) + following * cur_alpha + 127) // 255
+    if op == 11:
+        return (current * nxt_alpha + following * (255 - nxt_alpha) + 127) // 255
+    if op == 12:
+        return (current * (255 - nxt_alpha) + following * nxt_alpha + 127) // 255
+    return current
+
+
+def _field_values(fields, name, default):
+    entry = fields.get(name)
+    if entry is None:
+        return default
+    return entry.get("values", default)
+
+
+def _nonzero_rgb(color):
+    return len(color) >= 3 and any(c > 0.0 for c in color[:3])
+
+
+def _scale_color(rgb, tint):
+    return tuple(max(0, min(255, round(rgb[c] * tint[c]))) for c in range(3))
+
+
+def _build_shader_sampler(shader, image):
+    """Build (sampler_fn, self_lit, alpha_mask) for swat/sgla/sotr/schi/scex."""
+    fields = {f["name"]: f for f in shader.fields}
+    group = shader.group
+
+    if group == "swat":
+        perp = _field_values(fields, "view perpendicular tint color", (0.0, 0.0, 0.0))
+        para = _field_values(fields, "view parallel tint color", (0.0, 0.0, 0.0))
+        if _nonzero_rgb(perp) and _nonzero_rgb(para):
+            tint = tuple(0.65 * p + 0.35 * q for p, q in zip(perp[:3], para[:3]))
+        elif _nonzero_rgb(perp):
+            tint = tuple(perp[:3])
+        elif _nonzero_rgb(para):
+            tint = tuple(para[:3])
+        else:
+            tint = (1.0, 1.0, 1.0)
+        datum = fields["base map"]["dependency"]["datum"]
+        base_img = image(datum, 0) if datum != MISSING else None
+        if base_img is None:
+            solid = _scale_color((255, 255, 255), tint) + (255,)
+            return (lambda u, v, c=solid: c), False, False
+
+        def sample_water(u, v, img=base_img, t=tint):
+            r, g, b, a = sample_rgba(img, u, v)
+            if r == 0 and g == 0 and b == 0 and a > 0:
+                rgb = (a, a, a)
+            else:
+                rgb = (r, g, b)
+            return _scale_color(rgb, t) + (255,)
+
+        return sample_water, False, False
+
+    if group == "sgla":
+        bg = _field_values(fields, "background tint color", (0.0, 0.0, 0.0))
+        tc = _field_values(fields, "tint color", (0.0, 0.0, 0.0))
+        perp = _field_values(fields, "perpendicular tint color", (0.0, 0.0, 0.0))
+        bg_src = bg if _nonzero_rgb(bg) else (tc if _nonzero_rgb(tc) else perp)
+        bg_u8 = tuple(max(0, min(255, round(c * 255))) for c in bg_src[:3])
+        scale = _field_values(fields, "diffuse map scale", (1.0,))[0] or 1.0
+        datum = fields["diffuse map"]["dependency"]["datum"]
+        if datum == MISSING and "background tint map" in fields:
+            datum = fields["background tint map"]["dependency"]["datum"]
+            scale = _field_values(fields, "background tint map scale", (1.0,))[0] or 1.0
+        if datum == MISSING:
+            raise bitmaps.BitmapUnsupported("Source glass shader has no diffuse or tint bitmap")
+        glass_img = image(datum, 0)
+
+        def sample_glass(u, v, img=glass_img, s=scale, bgc=bg_u8):
+            r, g, b, a = sample_rgba(img, u * s, v * s)
+            return tuple(min(255, (ch * a + bgc[c] * (255 - a) + 127) // 255)
+                         for c, ch in enumerate((r, g, b))) + (255,)
+
+        return sample_glass, False, False
+
+    if group == "sotr":
+        blend = _field_values(fields, "framebuffer blend function", (0,))[0]
+        tc = _field_values(fields, "tint color", (0.0, 0.0, 0.0))
+        em = _field_values(fields, "color of emitted light", (0.0, 0.0, 0.0))
+        tint = tuple(tc[:3]) if _nonzero_rgb(tc) else (tuple(em[:3]) if _nonzero_rgb(em) else (1.0, 1.0, 1.0))
+        rows = fields.get("maps", {}).get("records", ())
+        stage_img, transform, clamp_uv = None, (1.0, 1.0, 0.0, 0.0), False
+        for row in rows:
+            sf = {f["name"]: f for f in row}
+            datum = sf["map"]["dependency"]["datum"]
+            if datum != MISSING:
+                stage_img = image(datum, 0)
+                us = _field_values(sf, "map u scale", (1.0,))[0] or 1.0
+                vs = _field_values(sf, "map v scale", (1.0,))[0] or 1.0
+                uo = _field_values(sf, "map u offset", (0.0,))[0]
+                vo = _field_values(sf, "map v offset", (0.0,))[0]
+                flags = _field_values(sf, "flags", (0,))[0]
+                transform = (us, vs, uo, vo)
+                clamp_uv = bool(flags & 6)
+                break
+        if stage_img is None:
+            raise bitmaps.BitmapUnsupported("Source transparent generic shader has no bound bitmap")
+
+        def sample_sotr(u, v, img=stage_img, tr=transform, t=tint, cl=clamp_uv):
+            us, vs, uo, vo = tr
+            r, g, b, a = sample_rgba(img, u * us + uo, v * vs + vo, clamp=cl)
+            rgb = _scale_color((r, g, b), t)
+            if blend == 3:
+                return rgb + (255 if max(rgb) >= 24 else 0,)
+            return rgb + (a if blend == 0 else 255,)
+
+        return sample_sotr, blend == 3, blend in (0, 3)
+
+    if group in ("schi", "scex"):
+        blend = _field_values(fields, "framebuffer blend function", (0,))[0]
+        tc = _field_values(fields, "tint color", (0.0, 0.0, 0.0))
+        em = _field_values(fields, "color of emitted light", (0.0, 0.0, 0.0))
+        rows = fields.get("maps 4 stage", fields.get("maps", {})).get("records", ())
+        if not rows and group == "scex":
+            rows = fields.get("maps 2 stage", {}).get("records", ())
+        stages = []
+        for row in rows:
+            sf = {f["name"]: f for f in row}
+            datum = sf["map"]["dependency"]["datum"]
+            if datum == MISSING:
+                continue
+            img = image(datum, 0)
+            us = _field_values(sf, "map u scale", (1.0,))[0] or 1.0
+            vs = _field_values(sf, "map v scale", (1.0,))[0] or 1.0
+            uo = _field_values(sf, "map u offset", (0.0,))[0]
+            vo = _field_values(sf, "map v offset", (0.0,))[0]
+            color_fn = _field_values(sf, "color function", (0,))[0]
+            alpha_fn = _field_values(sf, "alpha function", (0,))[0]
+            flags = _field_values(sf, "flags", (0,))[0]
+            stages.append((img, (us, vs, uo, vo), color_fn, alpha_fn,
+                           bool(flags & 1), bool(flags & 2), bool(flags & 12)))
+        if not stages:
+            raise bitmaps.BitmapUnsupported("Source chicago shader has no bound bitmap")
+        tint = tuple(tc[:3]) if len(stages) == 1 and _nonzero_rgb(tc) else (
+            tuple(em[:3]) if len(stages) == 1 and _nonzero_rgb(em) else (1.0, 1.0, 1.0))
+        is_teleporter = (blend == 3 and (
+            "teleporter_shield" in shader.path.lower() or "teleporter_cone" in shader.path.lower()
+        ))
+        use_alpha_mask = (blend == 0) or (blend == 3 and not is_teleporter)
+
+        def eval_stage(st, u, v):
+            img, (us, vs, uo, vo), _, _, point, alpha_rep, cl = st
+            rgba = sample_rgba(img, u * us + uo, v * vs + vo, clamp=cl, point=point)
+            return (rgba[3],) * 4 if alpha_rep else rgba
+
+        def sample_chicago(u, v, sts=tuple(stages), t=tint, tp=is_teleporter):
+            if tp:
+                r = g = b = 0
+                for st in sts:
+                    sr, sg, sb, _ = eval_stage(st, u, v)
+                    r = min(255, r + sr)
+                    g = min(255, g + sg)
+                    b = min(255, b + sb)
+                # Preserve source swirling plasma bands while ensuring luminous Halo CE emerald-green energy glow
+                # (multi-stage scrolling teleporter shaders evaluate mostly black at static t=0).
+                lum = max(g, (r + 2 * g + b) // 4)
+                return (min(255, 16 + lum // 3), min(255, 172 + (lum * 83) // 255), min(255, 24 + lum // 4), 255)
+            rgba = eval_stage(sts[0], u, v)
+            for cur_st, nxt_st in zip(sts, sts[1:]):
+                nxt = eval_stage(nxt_st, u, v)
+                cfn, afn = cur_st[2], cur_st[3]
+                ca, na = rgba[3], nxt[3]
+                rgba = tuple(_chicago_combine(rgba[c], nxt[c], afn if c == 3 else cfn, ca, na)
+                             for c in range(4))
+            rgb = _scale_color(rgba[:3], t) if t != (1.0, 1.0, 1.0) else rgba[:3]
+            if blend == 3:
+                return rgb + (255 if max(rgb) >= 24 else 0,)
+            return rgb + (rgba[3],)
+
+        return sample_chicago, blend == 3, use_alpha_mask
+
+    raise bitmaps.BitmapUnsupported("Source shader " + group + " needs its own rendering path")
+
+
+def triangle_patch_sampler(sampler, texture_uv, lightmap_uv, size, lightmap=None,
+                           cancelled=lambda: False, *, alpha_mask=False, self_lit=False):
+    if size not in (16, 32) or len(texture_uv) != 3 or (lightmap is not None and len(lightmap_uv) != 3):
+        raise inputs.InputError("A 16/32 chart and three source UV pairs are required")
+    for point in (*texture_uv, *lightmap_uv):
+        if len(point) != 2 or any(not math.isfinite(v) for v in point):
+            raise inputs.InputError("Source chart UV must be finite pairs")
+    samples, lit_samples = [], []
+    any_opaque = False
+    for y in range(size):
+        inputs._check_cancel(cancelled)
+        for x in range(size):
+            s, t = (x + .5) / size, (y + .5) / size
+            if s + t > 1:
+                excess = (s + t - 1) / 2
+                s, t = s - excess, t - excess
+            bary = (1 - s - t, s, t)
+            uv = tuple(sum(weight * pair[c] for weight, pair in zip(bary, texture_uv)) for c in range(2))
+            r, g, b, a = sampler(*uv)
+            masked_alpha = (255 if a >= 32 else 0) if alpha_mask else 255
+            if masked_alpha:
+                any_opaque = True
+            samples.append((r, g, b, masked_alpha))
+            if lightmap is not None and not self_lit:
+                light_uv = tuple(sum(weight * pair[c] for weight, pair in zip(bary, lightmap_uv)) for c in range(2))
+                light = sample_rgba(lightmap, *light_uv, clamp=True)
+                lit_samples.append(tuple((ch * light[c] + 127) // 255 for c, ch in enumerate((r, g, b))) + (masked_alpha,))
+    raw = bytearray()
+    lit = bytearray()
+    force_opaque = alpha_mask and not self_lit and not any_opaque
+    for idx, (r, g, b, a) in enumerate(samples):
+        out_a = 255 if force_opaque else a
+        raw.extend((r, g, b, out_a))
+        if lit_samples:
+            lr, lg, lb, _ = lit_samples[idx]
+            lit.extend((lr, lg, lb, out_a))
+    raw_bytes = bytes(raw)
+    if lit_samples:
+        return raw_bytes, bytes(lit)
+    return raw_bytes, raw_bytes
+
+
 def _word(red, green, blue):
     return ((red * 31 + 127) // 255 | ((green * 31 + 127) // 255) << 5 |
             ((blue * 31 + 127) // 255) << 10)
@@ -260,11 +498,13 @@ def environment_default_2d(document, schemas, cancelled):
 
 
 def bake_world_patches(document, bsp, schemas, flat_words, patch_size=16, palette_budget=252,
-                       external=None, cancelled=lambda: False, p8_palette=None):
+                       external=None, cancelled=lambda: False, p8_palette=None,
+                       neutral_faces=frozenset()):
     if len(flat_words) != len(bsp.surfaces):
         raise inputs.InputError("Every source face must retain its original flat word")
     decoded, shaders, emissives = {}, {}, {}
     emissive_faces = emissive_default_faces = 0
+    extended_shader_faces = Counter()
     default_diffuse = None
     emissive_omissions = Counter()
     faces = [{"source_face": i, "unsupported_reason": "Source face has no bound material"}
@@ -284,36 +524,48 @@ def bake_world_patches(document, bsp, schemas, flat_words, patch_size=16, palett
     for material in bsp.materials:
         inputs._check_cancel(cancelled)
         problem, base, lightmap, alpha_image, alpha_scale, emission = None, None, None, None, None, None
+        shader_sampler, sampler_self_lit, sampler_alpha_mask = None, False, False
         used_default = False
+        shader = None
+        face_ids = range(material.first_surface, material.first_surface + material.surface_count)
+        all_neutral = bool(neutral_faces) and all(fid in neutral_faces for fid in face_ids)
+        if all_neutral:
+            for face_id in face_ids:
+                if face_id in occupied:
+                    raise inputs.InputError("Source triangle belongs to multiple material ranges")
+                occupied.add(face_id)
+                faces[face_id]["unsupported_reason"] = None
+            continue
         try:
             if material.shader_datum not in shaders:
                 shaders[material.shader_datum] = materials.read_shader(document, material.shader_datum, schemas, cancelled)
             shader = shaders[material.shader_datum]
-            if shader.group != "senv":
-                raise bitmaps.BitmapUnsupported("Source shader " + shader.group + " needs its own rendering path")
-            fields = {f["name"]: f for f in shader.fields}
-            if material.shader_datum not in emissives:
-                try:
-                    emissives[material.shader_datum] = environment_emission(fields, image), None
-                except bitmaps.BitmapUnsupported as error:
-                    emissives[material.shader_datum] = None, str(error)
-            emission, _ = emissives[material.shader_datum]
-            if fields["shader environment flags"]["values"][0] & 1:
-                bump = fields["bump map"]["dependency"]["datum"]
-                if p8_palette is None or bump == MISSING:
-                    raise bitmaps.BitmapUnsupported("Alpha-tested environment requires verified bump-map alpha conversion")
-                alpha_image = image(bump, 0)
-                alpha_scale = fields["bump map scale xy"]["values"]
-            datum = fields["base map"]["dependency"]["datum"]
-            if datum == MISSING:
-                if emission is None:
-                    raise bitmaps.BitmapUnsupported("Source environment has no base bitmap")
-                if default_diffuse is None:
-                    dependency = environment_default_2d(document, schemas, cancelled)
-                    default_diffuse = image(dependency["datum"], 1)
-                base, used_default = default_diffuse, True
+            if shader.group == "senv":
+                fields = {f["name"]: f for f in shader.fields}
+                if material.shader_datum not in emissives:
+                    try:
+                        emissives[material.shader_datum] = environment_emission(fields, image), None
+                    except bitmaps.BitmapUnsupported as error:
+                        emissives[material.shader_datum] = None, str(error)
+                emission, _ = emissives[material.shader_datum]
+                if fields["shader environment flags"]["values"][0] & 1:
+                    bump = fields["bump map"]["dependency"]["datum"]
+                    if p8_palette is None or bump == MISSING:
+                        raise bitmaps.BitmapUnsupported("Alpha-tested environment requires verified bump-map alpha conversion")
+                    alpha_image = image(bump, 0)
+                    alpha_scale = fields["bump map scale xy"]["values"]
+                datum = fields["base map"]["dependency"]["datum"]
+                if datum == MISSING:
+                    if emission is None:
+                        raise bitmaps.BitmapUnsupported("Source environment has no base bitmap")
+                    if default_diffuse is None:
+                        dependency = environment_default_2d(document, schemas, cancelled)
+                        default_diffuse = image(dependency["datum"], 1)
+                    base, used_default = default_diffuse, True
+                else:
+                    base = image(datum, 0)
             else:
-                base = image(datum, 0)
+                shader_sampler, sampler_self_lit, sampler_alpha_mask = _build_shader_sampler(shader, image)
             if material.lightmap_page >= 0 and bsp.lightmap_bitmap_datum != MISSING and material.lightmap_uv:
                 lightmap = image(bsp.lightmap_bitmap_datum, material.lightmap_page)
         except bitmaps.BitmapUnsupported as error:
@@ -329,17 +581,21 @@ def bake_world_patches(document, bsp, schemas, flat_words, patch_size=16, palett
                         emissive_default_faces += material.surface_count
             if emission_problem:
                 emissive_omissions[emission_problem] += material.surface_count
-        for face_id in range(material.first_surface, material.first_surface + material.surface_count):
+        if shader_sampler is not None and not problem and shader is not None:
+            extended_shader_faces[shader.group] += material.surface_count
+        for face_id in face_ids:
             if face_id in occupied:
                 raise inputs.InputError("Source triangle belongs to multiple material ranges")
             occupied.add(face_id)
             face = faces[face_id]
+            if face_id in neutral_faces:
+                face["unsupported_reason"] = None
+                continue
             face["unsupported_reason"] = problem
-            if base is None or problem:
+            if (base is None and shader_sampler is None) or problem:
                 continue
             indices = bsp.surfaces[face_id]
             uv = tuple(material.texture_uv[i] for i in indices)
-            alpha_uv = tuple((pair[0] * alpha_scale[0], pair[1] * alpha_scale[1]) for pair in uv) if alpha_image else ()
             if lightmap is not None:
                 if material.lightmap_uv_encoding == "packed_normal_snorm16":
                     light_uv = tuple(tuple(source_math.component(v, 16) for v in material.lightmap_uv[i][1:3]) for i in indices)
@@ -347,19 +603,28 @@ def bake_world_patches(document, bsp, schemas, flat_words, patch_size=16, palett
                     light_uv = tuple(material.lightmap_uv[i][3:5] for i in indices)
             else:
                 light_uv = ()
-                face["unsupported_reason"] = "Base chart available; source lightmap unavailable for baked mode"
-            face["base_rgba"], face["baked_rgba"] = triangle_patch(base, uv, light_uv, patch_size,
-                                                                    lightmap, cancelled, alpha_image, alpha_uv, emission)
+            if shader_sampler is not None:
+                face["base_rgba"], face["baked_rgba"] = triangle_patch_sampler(
+                    shader_sampler, uv, light_uv, patch_size, lightmap, cancelled,
+                    alpha_mask=sampler_alpha_mask, self_lit=sampler_self_lit)
+            else:
+                alpha_uv = tuple((pair[0] * alpha_scale[0], pair[1] * alpha_scale[1]) for pair in uv) if alpha_image else ()
+                if lightmap is None:
+                    face["unsupported_reason"] = "Base chart available; source lightmap unavailable for baked mode"
+                face["base_rgba"], face["baked_rgba"] = triangle_patch(base, uv, light_uv, patch_size,
+                                                                        lightmap, cancelled, alpha_image, alpha_uv, emission)
     result = index_patches(faces, flat_words, patch_size, palette_budget, cancelled)
     result.quality.update({"source_faces": len(faces), "base_faces": sum(f["base_offset"] != MISSING for f in result.face_records),
                            "baked_faces": sum(f["baked_offset"] != MISSING for f in result.face_records),
                            "fallback_faces": sum(f["base_offset"] == MISSING for f in result.face_records),
-                           "lighting_recipe": "base RGB multiplied by the saturated source lightmap plus static environment emission",
+                           "neutral_omitted_faces": len(neutral_faces),
+                           "extended_shader_faces": dict(extended_shader_faces),
+                           "lighting_recipe": "base RGB multiplied by the saturated source lightmap plus static environment emission and source transparent/glass/water shaders",
                            "static_emissive_faces": emissive_faces,
                            "static_emissive_default_diffuse_faces": emissive_default_faces,
                            "emissive_omissions": dict(emissive_omissions),
                            "omitted_shader_features": ["detail blending", "bump attenuation", "specular/reflection",
-                                                       "animated and plasma self illumination", "animation", "transparent shader paths"],
+                                                       "animated and plasma self illumination", "animation", "framebuffer blending"],
                            "p8_palette_sha256": p8_palette.source_sha256 if p8_palette else None,
                            "alpha_test_recipe": "bound source bump alpha with cached bump UV scale; threshold128/255",
                            "codec_identity": bitmaps.codec_identity()})

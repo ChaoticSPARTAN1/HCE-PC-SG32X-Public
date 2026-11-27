@@ -1,5 +1,6 @@
 """Prepare exact chart payloads for the qualified 512 KiB SSF window."""
 
+from collections import Counter
 from dataclasses import dataclass
 import hashlib
 import struct
@@ -28,10 +29,30 @@ class BankedTexture:
         return (len(self.charts) + PAGE_BYTES - 1) // PAGE_BYTES
 
 
-def bank_textures(packet, cancelled=lambda: False):
+def bvh_face_order(hierarchy_packet):
+    """Return face indices in BVH spatial leaf order for coherent SSF texture paging."""
+    if not isinstance(hierarchy_packet, (bytes, bytearray)) or len(hierarchy_packet) < 64:
+        return None
+    magic = hierarchy_packet[:4]
+    if magic not in (b'BVH1', b'BVH2', b'BVH3'):
+        return None
+    faces, nodes = struct.unpack_from('>2I', hierarchy_packet, 12)
+    compact = magic in (b'BVH2', b'BVH3')
+    index_offset = 64 + nodes * (28 if compact else 32)
+    elem_size = 2 if compact else 4
+    end = index_offset + faces * elem_size
+    if not faces or (end > len(hierarchy_packet) if magic == b'BVH3' else end != len(hierarchy_packet)):
+        return None
+    fmt = f'>{faces}{"H" if compact else "I"}'
+    return struct.unpack_from(fmt, hierarchy_packet, index_offset)
+
+
+def bank_textures(packet, cancelled=lambda: False, face_order=None, *, uniform_spread=0):
     """Split TXP5 into a BTX1 directory and one copy of each exact chart."""
     if not isinstance(packet, bytes) or len(packet) < 64:
         raise inputs.InputError('A complete TXP5 byte packet is required')
+    if type(uniform_spread) is not int or uniform_spread < 0:
+        raise inputs.InputError('Uniform chart spread threshold must be a non-negative integer')
     fields = list(struct.unpack_from('>16I', packet))
     magic, version, length, faces, size, palette, face_offset, palette_offset, pixel_offset, pixels = fields[:10]
     if ((magic, version, length) != (0x54585035, 1, len(packet)) or not faces or
@@ -43,18 +64,55 @@ def bank_textures(packet, cancelled=lambda: False):
     if pixels % chart_size or pixels > ROM_BYTES - FIXED_BYTES:
         raise inputs.InputError('Texture pixels exceed the aligned SSF page range')
     source_charts = memoryview(packet)[pixel_offset:]
+    pal_rgb = None
+    uniform_cache = None
+    if uniform_spread > 0:
+        pal_rgb = tuple(((w & 31), (w >> 5) & 31, (w >> 10) & 31)
+                        for w in struct.unpack_from(f'>{palette}H', packet, palette_offset))
+        uniform_cache = {}
+
+    def uniform_mode(offset):
+        if offset == MISSING:
+            return None
+        cached = uniform_cache.get(offset)
+        if cached is not None:
+            return None if cached < 0 else cached
+        rel = offset - pixel_offset
+        chart = source_charts[rel:rel + chart_size]
+        cols = set(chart)
+        if max(cols) >= palette:
+            raise inputs.InputError('TXP5 chart references a color outside its palette')
+        if len(cols) == 1:
+            mode_idx = next(iter(cols))
+            uniform_cache[offset] = mode_idx
+            return mode_idx
+        r0 = g0 = b0 = 31
+        r1 = g1 = b1 = 0
+        for c in cols:
+            r, g, b = pal_rgb[c]
+            if r < r0:
+                r0 = r
+            if r > r1:
+                r1 = r
+            if g < g0:
+                g0 = g
+            if g > g1:
+                g1 = g
+            if b < b0:
+                b0 = b
+            if b > b1:
+                b1 = b
+        if max(r1 - r0, g1 - g0, b1 - b0) <= uniform_spread:
+            counts = Counter(chart)
+            mode_idx = min(counts, key=lambda idx: (-counts[idx], idx))
+            uniform_cache[offset] = mode_idx
+            return mode_idx
+        uniform_cache[offset] = -1
+        return None
+
     unique = {}
-    chart_indices = []
     charts = bytearray()
-    for offset in range(0, pixels, chart_size):
-        if not offset % PAGE_BYTES:
-            inputs._check_cancel(cancelled)
-        chart = bytes(source_charts[offset:offset + chart_size])
-        if chart not in unique:
-            unique[chart] = len(unique)
-            charts.extend(chart)
-        chart_indices.append(unique[chart])
-    compact = bytearray()
+    parsed_faces = []
     for index in range(faces):
         if not index % 256:
             inputs._check_cancel(cancelled)
@@ -63,9 +121,63 @@ def bank_textures(packet, cancelled=lambda: False):
                 any(offset != MISSING and (offset < pixel_offset or offset > length - chart_size or
                     (offset - pixel_offset) % chart_size) for offset in (base, baked))):
             raise inputs.InputError('TXP5 face references an invalid aligned chart')
-        ordinals = tuple(chart_indices[(offset - pixel_offset) // chart_size] if offset != MISSING else CHART_MISSING
-                         for offset in (base, baked))
-        compact.extend(struct.pack('>BBHH', flags, flat, *ordinals))
+        if uniform_spread > 0 and (flags & 1) == 0:
+            baked_mode = uniform_mode(baked)
+            if baked_mode is not None:
+                flat = baked_mode
+                baked = MISSING
+            base_mode = uniform_mode(base)
+            if base_mode is not None:
+                if baked == MISSING and baked_mode is None:
+                    flat = base_mode
+                base = MISSING
+        parsed_faces.append((flags, flat, base, baked))
+
+    def intern_chart(offset):
+        if offset == MISSING:
+            return CHART_MISSING
+        rel = offset - pixel_offset
+        chart = bytes(source_charts[rel:rel + chart_size])
+        ordinal = unique.get(chart)
+        if ordinal is None:
+            ordinal = len(unique)
+            unique[chart] = ordinal
+            charts.extend(chart)
+        return ordinal
+
+    if face_order is not None and len(face_order) == faces:
+        # Pack all baked charts contiguously in BVH spatial order first so active
+        # WORLD_BAKED gameplay touches half as many SSF pages, then append base charts.
+        for step, index in enumerate(face_order):
+            if not step % 256:
+                inputs._check_cancel(cancelled)
+            if 0 <= index < faces:
+                intern_chart(parsed_faces[index][3])
+        for step, index in enumerate(face_order):
+            if not step % 256:
+                inputs._check_cancel(cancelled)
+            if 0 <= index < faces:
+                intern_chart(parsed_faces[index][2])
+    elif uniform_spread > 0:
+        for index, (_, _, _, baked) in enumerate(parsed_faces):
+            if not index % 256:
+                inputs._check_cancel(cancelled)
+            intern_chart(baked)
+        for index, (_, _, base, _) in enumerate(parsed_faces):
+            if not index % 256:
+                inputs._check_cancel(cancelled)
+            intern_chart(base)
+    else:
+        for offset in range(0, pixels, chart_size):
+            if not offset % PAGE_BYTES:
+                inputs._check_cancel(cancelled)
+            intern_chart(pixel_offset + offset)
+
+    compact = bytearray()
+    for index, (flags, flat, base, baked) in enumerate(parsed_faces):
+        if not index % 256:
+            inputs._check_cancel(cancelled)
+        compact.extend(struct.pack('>BBHH', flags, flat, intern_chart(base), intern_chart(baked)))
     for index in range(0, len(charts), PAGE_BYTES):
         inputs._check_cancel(cancelled)
         if max(charts[index:index + PAGE_BYTES]) >= palette:

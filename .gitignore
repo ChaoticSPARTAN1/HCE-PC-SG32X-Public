@@ -95,6 +95,9 @@ node_modules/
 *.tga
 *.bmp
 *.png
+!/media/32x-badge.png
+!/media/halo-ce-32x-controller-guide-6button.png
+!/media/halo-ce-32x-controller-guide-3button.png
 *.jpg
 *.jpeg
 *.gif

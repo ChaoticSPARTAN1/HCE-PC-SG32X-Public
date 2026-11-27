@@ -247,7 +247,7 @@ static void check_sprites(const GameSpriteBank *bank)
     uint8_t remap[GAME_SPRITE_PALETTE_MAX];
     uint16_t palette[2] = {0, 0x7fff};
     unsigned i, j;
-    assert(bank->count == 222 || bank->count == 223);
+    assert(bank->count >= 222);
     assert(game_sprite_remap(bank, palette, 2, remap));
     for (i = 0; i < 10; ++i) assert(game_sprite_find(bank, GAME_SPRITE_WEAPON, i, 0, &sprite));
     for (i = 0; i < 8; ++i) {
@@ -255,7 +255,7 @@ static void check_sprites(const GameSpriteBank *bank)
         for (j = 0; j < 24; ++j) assert(game_sprite_find(bank, GAME_SPRITE_VEHICLE, i, j, &sprite));
     }
     for (i = 0; i < 12; ++i) assert(game_sprite_find(bank, GAME_SPRITE_PICKUP, i, 0, &sprite));
-    if (bank->count == 223) assert(game_sprite_find(bank, GAME_SPRITE_PICKUP, MATCH_PICKUP_OVERSHIELD, 0, &sprite));
+    if (bank->count >= 223) assert(game_sprite_find(bank, GAME_SPRITE_PICKUP, MATCH_PICKUP_OVERSHIELD, 0, &sprite));
     for (i = 0; i < 16; ++i) depth[i] = 500;
     {
         uint8_t pixels[4] = {1, 0, 1, 1};
@@ -610,6 +610,675 @@ static void check_team_slayer(const MatchRules *rules, MatchConfig config, Match
     assert(state.phase == MATCH_RESULTS && state.winner == 0);
 }
 
+typedef struct { const MatchState *state; uint32_t tick; unsigned calls; } ServiceProbe;
+
+static void count_service(void *context)
+{
+    ServiceProbe *probe = context;
+    assert(probe->state->tick == probe->tick);
+    ++probe->calls;
+}
+
+static bool wall_contact(void *context, const int32_t from[3], const int32_t to[3], int32_t hit[3])
+{
+    (void)context;
+    for (unsigned i = 0; i < 3; ++i) hit[i] = from[i] + (to[i] - from[i]) / 2;
+    return true;
+}
+
+static void check_serviced_steps_and_grenade_contact(const MatchRules *rules, MatchConfig config, MatchWorld world)
+{
+    Fixture fixture = {0};
+    MatchState plain, serviced;
+    MatchCommand idle[MATCH_ACTORS] = {0};
+    world.context = &fixture;
+    config.roles[0] = MATCH_HUMAN;
+    config.roles[1] = config.roles[2] = config.roles[3] = MATCH_BOT;
+    assert(match_start(&plain, rules, &world, &config));
+    serviced = plain;
+    ServiceProbe probe = {.state = &serviced};
+    for (unsigned i = 0; i < 20; ++i) {
+        probe.tick = serviced.tick + 1;
+        match_step(&plain, idle);
+        match_step_serviced(&serviced, idle, count_service, &probe);
+        assert(!memcmp(&plain, &serviced, sizeof(plain)));
+    }
+    assert(probe.calls);
+    world.projectile_contact = wall_contact;
+    for (unsigned grenade = 1; grenade <= 2; ++grenade) {
+        assert(match_start(&plain, rules, &world, &config));
+        MatchProjectile *p = &plain.projectiles[0];
+        *p = (MatchProjectile){.position = {8 * 65536, 0, 65536}, .velocity = {2 * 65536, 0, 0},
+            .grenade = (uint8_t)grenade, .owner = 0, .active = 1, .attached = MATCH_NONE,
+            .attached_vehicle = MATCH_NONE, .remaining_ticks = 5,
+            .blast_q16 = rules->grenades[grenade - 1].blast_q16};
+        match_step(&plain, idle);
+        assert(p->settled && p->position[0] == 9 * 65536);
+        match_step(&plain, idle);
+        assert(p->position[0] == 9 * 65536);
+    }
+}
+
+static bool fall_vertical_step(void *context, int32_t position[3], int32_t *vz_q16,
+                               bool jump, bool crouched, uint8_t *grounded, int32_t *land_speed_q16)
+{
+    int32_t *forced_land = context;
+    (void)position; (void)jump; (void)crouched;
+    *vz_q16 = 0;
+    *grounded = 1;
+    *land_speed_q16 = *forced_land;
+    *forced_land = 0;
+    return true;
+}
+
+static void check_koth(const MatchRules *rules, MatchConfig config, MatchWorld world)
+{
+    /* OBJ3 packet: 44-byte header + 1 ball (16B) + 2 hills (32B) = 92 bytes */
+    uint8_t obj3[92] = {
+        'O','B','J','3', 0,0,0,3, 0,0,0,92, 0,0,0,1,
+        0,0,0,0, 0,0,0,0, 0,0,0,0,
+        0,4,0,0, 0,0,0,0, 0,0,0,0,
+        0,200, 0,2,
+        /* ball 0 */
+        0,1,0,0, 0,0,0,0, 0,0,0,0, 0,0, 0,0,
+        /* hill 0 at (0,0,65536), radius_q8=512 (2.0 units) */
+        0,0,0,0, 0,0,0,0, 0,1,0,0, 2,0, 0,0,
+        /* hill 1 at (8*65536,0,65536), radius_q8=512 */
+        0,8,0,0, 0,0,0,0, 0,1,0,0, 2,0, 0,1
+    };
+    MatchCtfMap ctf;
+    MatchOddballMap ball;
+    MatchKothMap koth;
+    assert(match_objectives_open(obj3, sizeof(obj3), &ctf, &ball));
+    assert(match_objectives_open_koth(obj3, sizeof(obj3), &ctf, &ball, &koth));
+    assert(koth.count == 2);
+
+    MatchState state;
+    MatchCommand idle[MATCH_ACTORS] = {0};
+    world.koth = &koth;
+    config.mode = MATCH_KOTH;
+    config.roles[0] = config.roles[1] = MATCH_HUMAN;
+    config.roles[2] = config.roles[3] = MATCH_INACTIVE;
+    config.score_limit = 2;
+    assert(match_start(&state, rules, &world, &config));
+    assert(state.hill.active_hill == 0 && state.hill.radius_q16 == 2 * 65536);
+    /* Place player 0 inside hill 0, player 1 outside */
+    state.actors[0].flight.current.position[0] = 0;
+    state.actors[0].flight.current.position[1] = 0;
+    state.actors[1].flight.current.position[0] = 6 * 65536;
+    state.actors[1].flight.current.position[1] = 0;
+    for (unsigned i = 0; i < MATCH_HZ; ++i) match_step(&state, idle);
+    assert(state.hill.status == MATCH_HILL_CONTROLLED && state.hill.controller == 0);
+    assert(state.actors[0].score == 1 && state.actors[1].score == 0);
+    /* Move player 1 inside hill -> contested, no score */
+    state.actors[1].flight.current.position[0] = 0;
+    for (unsigned i = 0; i < MATCH_HZ; ++i) match_step(&state, idle);
+    assert(state.hill.status == MATCH_HILL_CONTESTED && state.actors[0].score == 1);
+    /* Force hill rotation */
+    state.hill.move_ticks = 1;
+    match_step(&state, idle);
+    assert(state.hill.active_hill == 1 && state.hill.position[0] == 8 * 65536);
+}
+
+static void check_ctf_melee_and_drop(const MatchRules *rules, MatchConfig config, MatchWorld world)
+{
+    static const uint8_t teams[4] = {0, 1, 0, 1};
+    MatchCtfMap map = {{{0, 0, 0}, {8 * 65536, 0, 0}}};
+    MatchState state;
+    MatchCommand cmds[MATCH_ACTORS] = {0};
+    int32_t eye = rules->eye_to_center_q16 + rules->hit_half_height_q16;
+    world.ctf = &map;
+    world.spawn_teams = teams;
+    config.roles[0] = config.roles[1] = MATCH_HUMAN;
+    config.roles[2] = config.roles[3] = MATCH_INACTIVE;
+    config.teams[0] = 0; config.teams[1] = 1;
+    config.mode = MATCH_CTF;
+    assert(match_start(&state, rules, &world, &config));
+    /* Give player 0 enemy flag (team 1), place player 1 right in front */
+    ViewCamera c0 = world.spawns[0], c1 = world.spawns[0];
+    c0.position[0] = 8 * 65536; c0.position[2] = eye;
+    c1.position[0] = 8 * 65536 + rules->hit_radius_q16 * 2; c1.position[2] = eye;
+    assert(viewer_flight_initialize(&c0, &state.actors[0].flight) == VIEWER_FLIGHT_OK);
+    assert(viewer_flight_initialize(&c1, &state.actors[1].flight) == VIEWER_FLIGHT_OK);
+    match_step(&state, cmds);
+    assert(state.flags[1].carrier == 0);
+    /* 1-hit flag melee kills player 1! */
+    cmds[0].pressed = MATCH_MELEE;
+    match_step(&state, cmds);
+    assert(!state.actors[1].alive && state.actors[0].melee_lunge_ticks > 0);
+    /* Drop flag cleanly with MATCH_SWAP */
+    cmds[0].pressed = MATCH_SWAP;
+    match_step(&state, cmds);
+    assert(state.flags[1].carrier == MATCH_NONE && state.flags[1].dropped);
+}
+
+static void check_sandbox_mechanics(const MatchRules *rules, MatchConfig config, MatchWorld world)
+{
+    MatchState state;
+    MatchCommand cmds[MATCH_ACTORS] = {0};
+    MatchPickup powerups[2] = {
+        {.position = {0, 0, 65536 - rules->eye_to_center_q16}, .respawn_ticks = 90,
+         .weapon = MATCH_PICKUP_HEALTH, .duration_seconds = 0},
+        {.position = {0, 0, 65536 - rules->eye_to_center_q16}, .respawn_ticks = 90,
+         .weapon = MATCH_PICKUP_CAMO, .duration_seconds = 10}
+    };
+    world.pickups = powerups;
+    world.pickup_count = 2;
+    config.roles[0] = config.roles[1] = MATCH_HUMAN;
+    config.roles[2] = config.roles[3] = MATCH_INACTIVE;
+    config.weapons[0] = MATCH_WEAPON_SNIPER_RIFLE;
+    config.weapons[1] = MATCH_WEAPON_SHOTGUN;
+    config.loaded[0] = rules->weapons[MATCH_WEAPON_SNIPER_RIFLE].capacity;
+    config.reserve[0] = rules->weapons[MATCH_WEAPON_SNIPER_RIFLE].initial_reserve;
+    config.loaded[1] = rules->weapons[MATCH_WEAPON_SHOTGUN].capacity;
+    config.reserve[1] = rules->weapons[MATCH_WEAPON_SHOTGUN].initial_reserve;
+    assert(match_start(&state, rules, &world, &config));
+    MatchActor *p0 = &state.actors[0], *p1 = &state.actors[1];
+    assert(viewer_flight_initialize(&world.spawns[0], &p0->flight) == VIEWER_FLIGHT_OK);
+    assert(viewer_flight_initialize(&world.spawns[1], &p1->flight) == VIEWER_FLIGHT_OK);
+
+    /* Active Camo pickup + Health Pack pickup */
+    p0->health_q8 = rules->health_q8 / 2;
+    match_step(&state, cmds);
+    assert(p0->camo_ticks > 0);
+    match_step(&state, cmds);
+    assert(p0->health_q8 == rules->health_q8);
+
+    /* Zoom cycle on Sniper: 0 -> 1 (2x) -> 2 (8x) -> 0 (1x) */
+    cmds[0].pressed = MATCH_ZOOM;
+    match_step(&state, cmds);
+    assert(p0->zoom_level == 1 && match_actor_zoom_factor(p0) == 2);
+    match_step(&state, cmds);
+    assert(p0->zoom_level == 2 && match_actor_zoom_factor(p0) == 8);
+    match_step(&state, cmds);
+    assert(p0->zoom_level == 0 && match_actor_zoom_factor(p0) == 1);
+
+    /* Jump arc & Crouch eye height + tracker suppression */
+    int32_t base_z = p0->flight.current.position[2];
+    cmds[0].pressed = MATCH_JUMP;
+    match_step(&state, cmds);
+    assert(!p0->grounded && p0->flight.current.position[2] > base_z);
+    cmds[0].pressed = 0;
+    for (unsigned i = 0; i < 40 && !p0->grounded; ++i) match_step(&state, cmds);
+    assert(p0->grounded && p0->flight.current.position[2] == base_z);
+
+    cmds[0].pressed = MATCH_CROUCH;
+    match_step(&state, cmds);
+    assert(p0->crouched && p0->flight.current.position[2] < base_z);
+    cmds[0].pressed = 0;
+    cmds[0].move.forward = 1;
+    p0->tracker_motion = 0;
+    match_step(&state, cmds);
+    assert(!p0->tracker_motion); /* Crouched movement suppresses motion tracker! */
+    cmds[0].move.forward = 0;
+    cmds[0].pressed = MATCH_CROUCH;
+    match_step(&state, cmds);
+    assert(!p0->crouched && p0->flight.current.position[2] == base_z);
+
+    /* Sniper headshot 1-hit kill + bolt_ticks + reticle_state */
+    assert(viewer_flight_initialize(&world.spawns[0], &p0->flight) == VIEWER_FLIGHT_OK);
+    assert(viewer_flight_initialize(&world.spawns[1], &p1->flight) == VIEWER_FLIGHT_OK);
+    cmds[0].pressed = 0;
+    match_step(&state, cmds);
+    assert(p0->reticle_state == MATCH_RETICLE_ENEMY);
+    cmds[0].pressed = MATCH_FIRE;
+    match_step(&state, cmds);
+    assert(!p1->alive && p0->bolt_ticks > 0 && p0->recoil_kick > 0);
+    /* Verify blood event & death variant emitted */
+    bool saw_blood = false, saw_death = false;
+    for (unsigned i = 0; i < state.event_count; ++i) {
+        if (state.events[i].kind == MATCH_EVENT_BLOOD) saw_blood = true;
+        if (state.events[i].kind == MATCH_EVENT_DEATH) {
+            saw_death = true;
+            assert(state.events[i].variant < 5);
+        }
+    }
+    assert(saw_blood && saw_death);
+
+    /* Shotgun pump rack & fire-interruptible shell-by-shell reload */
+    cmds[0].pressed = MATCH_SWAP;
+    match_step(&state, cmds);
+    assert(p0->inventory[p0->equipped].weapon == MATCH_WEAPON_SHOTGUN);
+    cmds[0].pressed = MATCH_FIRE;
+    match_step(&state, cmds);
+    assert(p0->inventory[p0->equipped].chamber_wait > 0);
+    cmds[0].pressed = 0;
+    bool saw_pump = false;
+    for (unsigned i = 0; i < 12; ++i) {
+        match_step(&state, cmds);
+        for (unsigned e = 0; e < state.event_count; ++e)
+            if (state.events[e].kind == MATCH_EVENT_PUMP_RACK) saw_pump = true;
+    }
+    assert(saw_pump);
+    cmds[0].pressed = MATCH_RELOAD;
+    match_step(&state, cmds);
+    assert(p0->inventory[p0->equipped].reload > 0);
+    /* Interrupt reload immediately by firing! */
+    p0->inventory[p0->equipped].cooldown = 0;
+    uint16_t before_shells = p0->inventory[p0->equipped].loaded;
+    cmds[0].pressed = MATCH_FIRE;
+    match_step(&state, cmds);
+    assert(!p0->inventory[p0->equipped].reload && p0->inventory[p0->equipped].loaded == before_shells - 1);
+
+    /* Needler 7-needle supercombine! */
+    p1->alive = 1;
+    p1->health_q8 = rules->health_q8;
+    p1->shield_q8 = rules->shield_q8;
+    p1->embedded_needles = 6;
+    p1->needle_timer = 30;
+    p0->inventory[0] = (MatchInventory){.weapon = MATCH_WEAPON_NEEDLER, .loaded = 20, .reserve = 60};
+    p0->equipped = 0;
+    cmds[0].pressed = MATCH_FIRE;
+    match_step(&state, cmds);
+    cmds[0].pressed = 0;
+    bool saw_super = false;
+    for (unsigned i = 0; i < 15; ++i) {
+        match_step(&state, cmds);
+        for (unsigned e = 0; e < state.event_count; ++e)
+            if (state.events[e].kind == MATCH_EVENT_SUPERCOMBINE) saw_super = true;
+    }
+    assert(saw_super && !p1->alive);
+
+    /* Plasma Pistol EMP shield strip + Fuel Rod gravity arc */
+    p1->alive = 1; p1->health_q8 = rules->health_q8; p1->shield_q8 = rules->shield_q8;
+    MatchProjectile *emp = &state.projectiles[0];
+    *emp = (MatchProjectile){
+        .position = {p1->flight.current.position[0] - 32768, p1->flight.current.position[1], p1->flight.current.position[2]},
+        .velocity = {65536, 0, 0}, .damage_q8 = 10, .remaining_ticks = 5,
+        .owner = 0, .active = 1, .attached = MATCH_NONE, .attached_vehicle = MATCH_NONE,
+        .weapon = MATCH_CHARGED_PROJECTILE
+    };
+    match_step(&state, cmds);
+    assert(p1->shield_q8 == 0 && p1->shield_pop_ticks > 0 && p1->damage_dir_mask != 0);
+
+    p0->inventory[0] = (MatchInventory){.weapon = MATCH_WEAPON_FUEL_ROD, .loaded = 5, .reserve = 15};
+    p0->equipped = 0;
+    cmds[0].pressed = MATCH_FIRE;
+    match_step(&state, cmds);
+    bool saw_frg_arc = false;
+    for (unsigned i = 0; i < MATCH_PROJECTILES; ++i)
+        if (state.projectiles[i].active && state.projectiles[i].weapon == MATCH_WEAPON_FUEL_ROD &&
+            state.projectiles[i].gravity_q16 > 0) saw_frg_arc = true;
+    assert(saw_frg_arc);
+
+    /* Back-smack lethal melee! */
+    p1->alive = 1; p1->health_q8 = rules->health_q8; p1->shield_q8 = rules->shield_q8;
+    ViewCamera back_a = world.spawns[0], back_v = world.spawns[0];
+    back_v.position[0] = back_a.position[0] + rules->hit_radius_q16 * 2;
+    assert(viewer_flight_initialize(&back_a, &p0->flight) == VIEWER_FLIGHT_OK);
+    assert(viewer_flight_initialize(&back_v, &p1->flight) == VIEWER_FLIGHT_OK);
+    p0->melee_delay = 0;
+    cmds[0].pressed = MATCH_MELEE;
+    match_step(&state, cmds);
+    assert(!p1->alive);
+
+    /* Fall damage via vertical_step callback */
+    int32_t forced_land = 26000;
+    world.vertical_step = fall_vertical_step;
+    world.context = &forced_land;
+    world.pickups = NULL; world.pickup_count = 0;
+    assert(match_start(&state, rules, &world, &config));
+    cmds[0].pressed = 0;
+    match_step(&state, cmds);
+    assert(!state.actors[0].alive);
+}
+
+static void check_sprite_fx_blitter(void)
+{
+    uint8_t noise[256];
+    for (unsigned i = 0; i < 256; ++i) noise[i] = (uint8_t)((i * 37u) & 255u);
+    /* 4x4 opaque sprite: weapon pixels = 1, arm mask pixels = 2 (remapped to 250) */
+    uint8_t raw[16] = {
+        1, 1, 2, 2,
+        1, 1, 2, 2,
+        1, 1, 2, 2,
+        1, 1, 2, 2
+    };
+    uint8_t remap[GAME_SPRITE_PALETTE_MAX] = {0};
+    remap[1] = 10;
+    remap[2] = 250; /* inside arm mask 249..251 */
+    GameSprite sprite = {raw, 4, 4, 0};
+
+    /* 1P arm-only shield hit: weapon pixels (col 0..1) MUST stay 10, arm pixels (col 2..3) get cyan FX! */
+    uint8_t fb[16] = {0};
+    GameSpriteFx fx = {
+        .flags = GAME_SPRITE_FX_SHIELD_HIT | GAME_SPRITE_FX_ARM_MASK,
+        .phase = 3, .shield_ink = {200, 201, 202}, .noise_16x16 = noise
+    };
+    game_sprite_blit_overlay_fx(&sprite, remap, fb, 4, 4, 4, &fx, NULL);
+    for (unsigned y = 0; y < 4; ++y) {
+        assert(fb[y * 4 + 0] == 10 && fb[y * 4 + 1] == 10);
+        assert(fb[y * 4 + 3] >= 200 && fb[y * 4 + 3] <= 202);
+    }
+
+    /* 3P Overshield shimmer & Active Camo 2x2 Bayer translucent skip */
+    uint8_t col[16];
+    uint16_t dep[16];
+    for (unsigned i = 0; i < 16; ++i) { col[i] = 99; dep[i] = 500; }
+    GameSpriteFx camo = {
+        .flags = GAME_SPRITE_FX_CAMO, .phase = 0, .camo_edge_ink = 210, .noise_16x16 = noise
+    };
+    game_sprite_blit_fx(&sprite, remap, col, dep, 4, 4, 0, 0, 4, 4, 400, &camo, NULL);
+    unsigned skipped = 0, shimmer = 0;
+    for (unsigned i = 0; i < 16; ++i) {
+        if (col[i] == 99) ++skipped;
+        if (col[i] == 210) ++shimmer;
+    }
+    assert(skipped > 0 && shimmer > 0);
+}
+
+static void check_scorpion_and_banshee(const GameVehicles *original, const MatchRules *rules)
+{
+    const ViewCamera forward = {{0, 0, 65536}, {0, -1073741824, 0, 0, 0, 1073741824, 1073741824, 0, 0}};
+    Fixture fixture = {0};
+    MatchState state = {.rules = rules, .phase = MATCH_RUNNING, .tick = 1,
+                        .world = {.context = &fixture, .blocked = blocked}};
+    GameVehicles garage = {.rules = original->rules, .count = 1};
+    GameVehicle *v = &garage.vehicles[0];
+    MatchActor *actor = &state.actors[0];
+    actor->alive = 1; actor->vehicle = actor->seat = 0;
+    assert(viewer_flight_initialize(&forward, &actor->flight) == VIEWER_FLIGHT_OK);
+    /* Independent Scorpion turret yaw without turning hull */
+    v->kind = GAME_VEHICLE_SCORPION;
+    v->occupants[0] = 0;
+    v->yaw = 0; v->turret_yaw = 0;
+    v->gun_loaded = original->rules[GAME_VEHICLE_SCORPION].gun_capacity;
+    assert(game_vehicle_weapon_id(&garage, actor, false) == GAME_VEHICLE_SCORPION);
+    if (original->rules[GAME_VEHICLE_SCORPION].secondary.muzzle_count)
+        assert(game_vehicle_weapon_id(&garage, actor, true) == MATCH_MOUNTED_SCORPION_ID);
+    MatchCommand turn = {.move = {.yaw = 1}};
+    for (unsigned i = 0; i < 12; ++i) { ++state.tick; game_vehicle_tick(&garage, &state, 0, &turn); }
+    assert(v->turret_yaw != v->yaw && v->yaw == 0);
+    /* Cannon recoil */
+    MatchCommand shoot = {.pressed = MATCH_FIRE};
+    ++state.tick;
+    game_vehicle_tick(&garage, &state, 0, &shoot);
+    assert(v->recoil_ticks > 0 && actor->recoil_kick > 0);
+
+    /* Banshee vertical pitch & altitude climb */
+    v->kind = GAME_VEHICLE_BANSHEE;
+    v->yaw = 0; v->pitch = 0; v->speed_q16 = 0; v->position[2] = 65536;
+    MatchCommand climb = {.move = {.forward = 1, .pitch = 1}};
+    for (unsigned i = 0; i < 6; ++i) { ++state.tick; game_vehicle_tick(&garage, &state, 0, &climb); }
+    assert((int32_t)v->pitch > 0 && v->position[2] > 65536);
+}
+
+typedef struct {
+    Fixture base;
+    uint32_t last_turn_rate;
+    unsigned set_turn_calls;
+} TurnRateFixture;
+
+static void record_turn_rate(void *context, uint32_t angular_turn32)
+{
+    TurnRateFixture *f = context;
+    if (angular_turn32) f->last_turn_rate = angular_turn32;
+    ++f->set_turn_calls;
+}
+
+static int test_vehicle_hit(void *context, const int32_t a[3], const int32_t b[3], int32_t hit_pos[3])
+{
+    return game_vehicles_segment_hit((const GameVehicles *)context, a, b, 16384, hit_pos);
+}
+
+static bool test_vehicle_pos(void *context, unsigned index, int32_t pos[3])
+{
+    return game_vehicles_position((const GameVehicles *)context, index, pos);
+}
+
+static void check_build090_sandbox(const MatchRules *rules, MatchConfig config, MatchWorld world,
+                                   const GameVehicles *template_garage)
+{
+    const int32_t unit = INT32_C(1073741824);
+    TurnRateFixture trf = {0};
+    MatchState state;
+    MatchCommand cmds[MATCH_ACTORS] = {0};
+    world.context = &trf;
+    world.set_turn_rate = record_turn_rate;
+    config.roles[0] = config.roles[1] = MATCH_HUMAN;
+    config.roles[2] = config.roles[3] = MATCH_INACTIVE;
+    config.weapons[0] = MATCH_WEAPON_PISTOL;
+    config.weapons[1] = MATCH_WEAPON_ASSAULT_RIFLE;
+    config.loaded[0] = rules->weapons[MATCH_WEAPON_PISTOL].capacity;
+    config.reserve[0] = rules->weapons[MATCH_WEAPON_PISTOL].initial_reserve;
+    config.loaded[1] = rules->weapons[MATCH_WEAPON_ASSAULT_RIFLE].capacity;
+    config.reserve[1] = rules->weapons[MATCH_WEAPON_ASSAULT_RIFLE].initial_reserve;
+    config.grenades[0] = 1;
+    config.grenades[1] = 2;
+
+    /* 1. Turn-rate hook + 5-tick fire/melee/jump buffering + C+A Pistol strafe fire + pistol bloom */
+    assert(match_start(&state, rules, &world, &config));
+    MatchActor *p0 = &state.actors[0], *p1 = &state.actors[1];
+    assert(viewer_flight_initialize(&world.spawns[0], &p0->flight) == VIEWER_FLIGHT_OK);
+    assert(viewer_flight_initialize(&world.spawns[1], &p1->flight) == VIEWER_FLIGHT_OK);
+    cmds[0].turn_rate_q32 = 0x12345678u;
+    cmds[0].pressed = MATCH_FIRE | MATCH_SECONDARY; /* C+A strafe-fire */
+    cmds[0].move.strafe = 1;
+    match_step(&state, cmds);
+    assert(trf.set_turn_calls > 0 && trf.last_turn_rate == 0x12345678u);
+    assert(p0->inventory[0].loaded == rules->weapons[MATCH_WEAPON_PISTOL].capacity - 1);
+    assert(p0->pistol_bloom_ticks == 14 && p0->hit_confirm_kind == 1 && p0->hit_confirm_ticks > 0);
+    /* Buffer fire 2 ticks before cooldown expires */
+    p0->inventory[0].cooldown = 2;
+    uint16_t before_mag = p0->inventory[0].loaded;
+    cmds[0] = (MatchCommand){.pressed = MATCH_FIRE};
+    match_step(&state, cmds);
+    assert(p0->inventory[0].loaded == before_mag && p0->fire_buf > 0);
+    cmds[0] = (MatchCommand){0};
+    match_step(&state, cmds);
+    assert(p0->inventory[0].loaded == before_mag - 1 && p0->fire_buf == 0);
+    /* Buffer melee 2 ticks before melee_delay expires + reload cancel on melee */
+    p0->melee_delay = 2;
+    p0->inventory[0].reload = 10;
+    cmds[0] = (MatchCommand){.pressed = MATCH_MELEE};
+    match_step(&state, cmds);
+    assert(p0->melee_buf > 0);
+    cmds[0] = (MatchCommand){0};
+    match_step(&state, cmds);
+    assert(p0->melee_buf == 0 && p0->inventory[0].reload == 0 && p0->melee_lunge_ticks > 0);
+    /* Buffer jump 2 ticks before landing */
+    p0->grounded = 0;
+    p0->vz_q16 = -2000;
+    p0->jump_floor_z = p0->flight.current.position[2] - 3500;
+    cmds[0] = (MatchCommand){.pressed = MATCH_JUMP};
+    match_step(&state, cmds);
+    assert(!p0->grounded && p0->jump_buf > 0);
+    cmds[0] = (MatchCommand){0};
+    match_step(&state, cmds); /* lands */
+    match_step(&state, cmds); /* buffered jump launches immediately on ground */
+    assert(!p0->grounded && p0->vz_q16 > 0 && p0->jump_buf == 0);
+
+    /* 2. Auto-switch grenade on empty */
+    p0->grenade = 0;
+    p0->grenades[0] = 1;
+    p0->grenades[1] = 2;
+    cmds[0] = (MatchCommand){.pressed = MATCH_GRENADE};
+    match_step(&state, cmds);
+    assert(p0->grenades[0] == 0 && p0->grenade == 1 && p0->grenades[1] == 2);
+
+    /* 3. Auto-pickup grenades & matching ammo without cancelling B jump + manual B different weapon */
+    MatchPickup pk[3] = {
+        {.position = {0, 0, 65536 - rules->eye_to_center_q16}, .respawn_ticks = 90, .weapon = MATCH_PICKUP_FRAG},
+        {.position = {0, 0, 65536 - rules->eye_to_center_q16}, .respawn_ticks = 90, .weapon = MATCH_WEAPON_ASSAULT_RIFLE},
+        {.position = {4 * 65536, 0, 65536 - rules->eye_to_center_q16}, .respawn_ticks = 90, .weapon = MATCH_WEAPON_ROCKET}
+    };
+    world.pickups = pk;
+    world.pickup_count = 3;
+    config.grenades[0] = 0;
+    config.reserve[1] = 0;
+    assert(match_start(&state, rules, &world, &config));
+    p0 = &state.actors[0];
+    assert(viewer_flight_initialize(&world.spawns[0], &p0->flight) == VIEWER_FLIGHT_OK);
+    cmds[0] = (MatchCommand){.pressed = MATCH_PICKUP | MATCH_JUMP}; /* B over matching AR ammo + Frag */
+    match_step(&state, cmds);
+    /* Auto-picked AR ammo (reverse loop) AND jumped cleanly! */
+    assert(!p0->grounded && p0->inventory[1].reserve > 0);
+    cmds[0] = (MatchCommand){0};
+    match_step(&state, cmds); /* auto-picks Frag too without B! */
+    assert(p0->grenades[0] == 1);
+    /* Move over Rocket (different weapon) and press B: swaps weapon, does NOT jump! */
+    p0->flight.current.position[0] = 4 * 65536;
+    p0->grounded = 1; p0->vz_q16 = 0; p0->jump_buf = 0;
+    cmds[0] = (MatchCommand){.pressed = MATCH_PICKUP | MATCH_JUMP};
+    match_step(&state, cmds);
+    assert(p0->grounded && p0->inventory[p0->equipped].weapon == MATCH_WEAPON_ROCKET);
+
+    /* 4. Dynamic death grenade drops on a map with 0 Frag pickups */
+    world.pickups = NULL;
+    world.pickup_count = 0;
+    config.grenades[0] = 0;
+    config.grenades[1] = 0;
+    assert(match_start(&state, rules, &world, &config));
+    p0 = &state.actors[0]; p1 = &state.actors[1];
+    assert(!state.map_has_frag && !state.map_has_plasma);
+    assert(viewer_flight_initialize(&world.spawns[0], &p0->flight) == VIEWER_FLIGHT_OK);
+    assert(viewer_flight_initialize(&world.spawns[1], &p1->flight) == VIEWER_FLIGHT_OK);
+    p1->shield_q8 = 0; p1->health_q8 = 1;
+    cmds[0] = (MatchCommand){.pressed = MATCH_FIRE};
+    match_step(&state, cmds);
+    assert(!p1->alive && p0->hit_confirm_kind == 2);
+    unsigned active_drops = 0;
+    for (unsigned i = 0; i < MATCH_DROPS; ++i) active_drops += state.drops[i].active;
+    assert(active_drops >= 2);
+    /* Walk p0 over p1's death spot to auto-collect dropped Frag & Plasma */
+    p0->flight.current.position[0] = world.spawns[1].position[0];
+    cmds[0] = (MatchCommand){0};
+    match_step(&state, cmds);
+    assert(p0->grenades[0] >= 1 && p0->grenades[1] >= 1);
+
+    /* 5. Crispy melee: cone magnetism + physical lunge + knockback */
+    assert(match_start(&state, rules, &world, &config));
+    p0 = &state.actors[0]; p1 = &state.actors[1];
+    ViewCamera m0 = {{0, 0, 65536}, {0, unit, 0, 0, 0, unit, unit, 0, 0}};
+    /* Place p1 at 1.50u forward, 0.25u lateral (~9.5 deg off-axis), facing p0 (non-backsmack) */
+    ViewCamera m1 = {{98304, 16384, 65536}, {0, -unit, 0, 0, 0, unit, -unit, 0, 0}};
+    assert(viewer_flight_initialize(&m0, &p0->flight) == VIEWER_FLIGHT_OK);
+    assert(viewer_flight_initialize(&m1, &p1->flight) == VIEWER_FLIGHT_OK);
+    int32_t p0_x_before = p0->flight.current.position[0];
+    int32_t p1_x_before = p1->flight.current.position[0];
+    cmds[0] = (MatchCommand){.pressed = MATCH_MELEE};
+    match_step(&state, cmds);
+    assert(p0->flight.current.position[0] > p0_x_before); /* Lunge moved attacker forward */
+    assert(p1->shield_q8 < rules->shield_q8);             /* Cone melee connected */
+    assert(p1->flight.current.position[0] > p1_x_before); /* Knockback pushed victim back */
+
+    /* 6. 30 Hz reticle + bullet magnetism + vertical assist */
+    ViewCamera a0 = {{0, 0, 65536}, {0, unit, 0, 0, 0, unit, unit, 0, 0}};
+    /* 10u away, shifted +0.35u lateral (~2.0 deg) and +0.45u vertical (~2.6 deg) */
+    ViewCamera a1 = {{10 * 65536, 22938, 65536 + 29491}, {0, -unit, 0, 0, 0, unit, -unit, 0, 0}};
+    assert(viewer_flight_initialize(&a0, &p0->flight) == VIEWER_FLIGHT_OK);
+    assert(viewer_flight_initialize(&a1, &p1->flight) == VIEWER_FLIGHT_OK);
+    p1->shield_q8 = rules->shield_q8;
+    cmds[0] = (MatchCommand){0};
+    match_step(&state, cmds);
+    assert(p0->reticle_state == MATCH_RETICLE_ENEMY);
+    cmds[0] = (MatchCommand){.pressed = MATCH_FIRE};
+    match_step(&state, cmds);
+    assert(p1->shield_q8 < rules->shield_q8);
+
+    /* 7. Generous 1.6x Plasma stick + stick event + wall-clip lethality fix */
+    p1->alive = 1; p1->shield_q8 = rules->shield_q8; p1->health_q8 = rules->health_q8;
+    p0->hit_confirm_ticks = p0->hit_confirm_kind = 0;
+    MatchProjectile *sp = &state.projectiles[0];
+    int32_t graze_y = p1->flight.current.position[1] + (rules->hit_radius_q16 * 7) / 5; /* 1.4x radius! */
+    *sp = (MatchProjectile){
+        .position = {p1->flight.current.position[0] - 65536, graze_y, p1->flight.current.position[2] - rules->eye_to_center_q16},
+        .velocity = {2 * 65536, 0, 0}, .grenade = 2, .owner = 0, .active = 1,
+        .attached = MATCH_NONE, .attached_vehicle = MATCH_NONE,
+        .damage_q8 = rules->grenades[1].damage_q8, .blast_q16 = rules->grenades[1].blast_q16,
+        .remaining_ticks = 4
+    };
+    cmds[0] = (MatchCommand){0};
+    match_step(&state, cmds);
+    assert(sp->attached == 1 && sp->settled && p0->hit_confirm_kind == 3);
+    assert(p1->screen_flash_kind == MATCH_FLASH_STUCK && p1->screen_flash_ticks > 0);
+    bool saw_stick = false;
+    for (unsigned i = 0; i < state.event_count; ++i)
+        if (state.events[i].kind == MATCH_EVENT_GRENADE_STICK && state.events[i].target == 1) saw_stick = true;
+    assert(saw_stick);
+    /* Force world.blocked = true (wall-clip scenario) -> stuck Spartan MUST STILL DIE! */
+    trf.base.obstructed = true;
+    sp->remaining_ticks = 1;
+    match_step(&state, cmds);
+    assert(!p1->alive);
+    trf.base.obstructed = false;
+
+    /* 8. Vehicle Plasma sticking + moving vehicle tracking + lethal occupant blast */
+    if (template_garage) {
+        GameVehicles garage = *template_garage;
+        garage.count = 1;
+        GameVehicle *v = &garage.vehicles[0];
+        v->kind = GAME_VEHICLE_WARTHOG;
+        v->available = 1;
+        v->position[0] = 6 * 65536; v->position[1] = 0; v->position[2] = 0;
+        for (unsigned s = 0; s < GAME_VEHICLE_SEATS; ++s) v->occupants[s] = MATCH_NONE;
+        MatchWorld vworld = world;
+        vworld.vehicle_context = &garage;
+        vworld.vehicle_hit = test_vehicle_hit;
+        vworld.vehicle_pos = test_vehicle_pos;
+        assert(match_start(&state, rules, &vworld, &config));
+        p0 = &state.actors[0]; p1 = &state.actors[1];
+        p1->vehicle = 0; p1->seat = 0; v->occupants[0] = 1;
+        p1->flight.current.position[0] = v->position[0];
+        p1->flight.current.position[1] = v->position[1];
+        p1->flight.current.position[2] = v->position[2] + 65536;
+        MatchProjectile *vp = &state.projectiles[0];
+        *vp = (MatchProjectile){
+            .position = {v->position[0] - 2 * 65536, 40000, 32768},
+            .velocity = {3 * 65536, 0, 0}, .grenade = 2, .owner = 0, .active = 1,
+            .attached = MATCH_NONE, .attached_vehicle = MATCH_NONE,
+            .damage_q8 = rules->grenades[1].damage_q8, .blast_q16 = rules->grenades[1].blast_q16,
+            .remaining_ticks = 4
+        };
+        match_step(&state, cmds);
+        assert(vp->settled && vp->attached_vehicle == 0 && p0->hit_confirm_kind == 3);
+        assert(p1->screen_flash_kind == MATCH_FLASH_STUCK);
+        int32_t stuck_x = vp->position[0];
+        v->position[0] += 32768;
+        p1->flight.current.position[0] += 32768;
+        match_step(&state, cmds);
+        assert(vp->position[0] == stuck_x + 32768);
+        /* Wall-blocked detonation still kills stuck vehicle occupant! */
+        trf.base.obstructed = true;
+        vp->remaining_ticks = 1;
+        match_step(&state, cmds);
+        assert(!p1->alive);
+        trf.base.obstructed = false;
+    }
+
+    /* 9. 3-bot simulation throttling & strict zero wall-shooting */
+    BotRoute three_bot_route = {0};
+    MatchWorld bworld = world;
+    bworld.move = route_move;
+    bworld.blocked = route_blocked;
+    bworld.route_clear = route_clear;
+    bworld.set_turn_rate = NULL;
+    bworld.context = &three_bot_route;
+    config.roles[0] = MATCH_HUMAN;
+    config.roles[1] = config.roles[2] = config.roles[3] = MATCH_BOT;
+    assert(match_start(&state, rules, &bworld, &config));
+    /* Place human on +X side of wall, all 3 bots on -X side behind wall */
+    ViewCamera hcam = {{2 * 65536, 0, 65536}, {0, -unit, 0, 0, 0, unit, -unit, 0, 0}};
+    assert(viewer_flight_initialize(&hcam, &state.actors[0].flight) == VIEWER_FLIGHT_OK);
+    for (unsigned b = 1; b < MATCH_ACTORS; ++b) {
+        ViewCamera bcam = {{-2 * 65536, (int32_t)(b - 2) * 32768, 65536},
+                           {0, unit, 0, 0, 0, unit, unit, 0, 0}};
+        assert(viewer_flight_initialize(&bcam, &state.actors[b].flight) == VIEWER_FLIGHT_OK);
+        state.actors[b].bot_previous_waypoint = MATCH_MAX_SPAWNS;
+    }
+    MatchCommand idle3[MATCH_ACTORS] = {0};
+    for (unsigned t = 0; t < 40; ++t) {
+        match_step(&state, idle3);
+        /* While all bots remain on -X side behind wall, human must NEVER be hit through wall! */
+        bool any_crossed = false;
+        for (unsigned b = 1; b < MATCH_ACTORS; ++b)
+            if (state.actors[b].flight.current.position[0] >= 0) any_crossed = true;
+        if (!any_crossed) assert(state.actors[0].shield_q8 == rules->shield_q8);
+    }
+    /* Route checks across 3 bots for 40 ticks stay tightly bounded by cooldown & 1-bot/tick budget! */
+    assert(three_bot_route.route_checks < 20);
+}
+
 int main(int argc, char **argv)
 {
     static const ViewCamera spawns[] = {
@@ -642,6 +1311,7 @@ int main(int argc, char **argv)
     assert(match_profile_open(data, bytes, &config, &speed));
     assert(config.respawn_ticks == 150 && speed == 147456);
     free(data);
+    check_serviced_steps_and_grenade_contact(&rules, config, world);
     data = read_packet(argv[3], &bytes);
     assert(match_pickups_open(data, bytes, pickups, MATCH_MAX_PICKUPS, &count));
     assert(count >= 26);
@@ -669,6 +1339,10 @@ int main(int argc, char **argv)
     free(data);
     check_overshield(&rules, config, world);
     check_ctf(&rules, config, world);
+    check_ctf_melee_and_drop(&rules, config, world);
+    check_koth(&rules, config, world);
+    check_sandbox_mechanics(&rules, config, world);
+    check_sprite_fx_blitter();
     check_pickup_modes(&rules, config, world);
     check_team_slayer(&rules, config, world);
     check_tracker_and_actions(&rules, config, world);
@@ -721,8 +1395,12 @@ int main(int argc, char **argv)
         data = read_packet(argv[9], &bytes);
         assert(game_vehicles_open(data, bytes, vehicles, true, &garage));
         check_mounted_secondaries(&garage, &rules);
+        check_scorpion_and_banshee(&garage, &rules);
+        check_build090_sandbox(&rules, config, world, &garage);
         free(data);
         check_vehicle(&rules, config, world, &garage);
+    } else {
+        check_build090_sandbox(&rules, config, world, NULL);
     }
     if (argc >= 12) {
         compare_sprite_banks(argv[4], argv[10]);
@@ -801,7 +1479,8 @@ int main(int argc, char **argv)
     const int32_t *target = state.actors[1].flight.current.position;
     *sticky = (MatchProjectile){.position = {target[0] - 65536, target[1], target[2] - rules.eye_to_center_q16},
                                 .velocity = {2 * 65536, 0, 0}, .grenade = 2, .owner = 0, .active = 1,
-                                .attached = MATCH_NONE, .remaining_ticks = 5, .blast_q16 = rules.grenades[1].blast_q16};
+                                .attached = MATCH_NONE, .attached_vehicle = MATCH_NONE,
+                                .remaining_ticks = 5, .blast_q16 = rules.grenades[1].blast_q16};
     match_step(&state, commands);
     assert(sticky->attached == 1 && sticky->settled && sticky->attachment[0] != 0);
     int32_t hit_x = sticky->position[0];

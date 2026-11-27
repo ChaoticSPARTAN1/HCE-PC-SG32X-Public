@@ -124,6 +124,26 @@ class DeliveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 DELIVERY.validate_rom_header(header, size, start, directory=invalid)
 
+    def test_ssf_objective_packet_accepts_full_map_sizes_up_to_428(self):
+        size = 0x400000
+        header = bytearray(2048)
+        header[0x100:0x110] = DELIVERY.SSF_HEADER
+        header[0x3c0:0x3d0] = b"HCE32X GAME".ljust(16, b" ")
+        struct.pack_into(">I", header, 0x1a4, size - 1)
+        struct.pack_into(">5I", header, 0x3d4, 0x1000, 0, 4096, 0x06000010, 0x06000020)
+        start = hashlib.sha256(header[0x3f0:0x800]).hexdigest()
+        base = (struct.pack(">4s4I", b"GCP1", 2, size, 0, 6) +
+                b"".join(struct.pack(">3I", kind, 0x20000 + kind * 4, 4) for kind in range(1, 6)))
+        for valid_obj_size in (36, 316, 332, 380, 428):
+            DELIVERY.validate_rom_header(
+                header, size, start,
+                directory=base + struct.pack(">3I", 26, 0x21000, valid_obj_size))
+        for bad_obj_size in (44, 382, 444):
+            with self.assertRaises(ValueError):
+                DELIVERY.validate_rom_header(
+                    header, size, start,
+                    directory=base + struct.pack(">3I", 26, 0x21000, bad_obj_size))
+
 
 if __name__ == "__main__":
     unittest.main()

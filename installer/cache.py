@@ -79,24 +79,29 @@ def _cache_bytes(observation, expected_hash, cancelled, progress):
     item, header = observation.file, observation.header
     if item.version not in BASES:
         raise inputs.InputError("Unsupported cache version")
+    expected_bytes = item.container_bytes if item.container_offset is not None else observation.state[2]
     digest = hashlib.sha256()
     with item.path.open("rb") as stream:
         if inputs._state(os.fstat(stream.fileno())) != observation.state:
             raise inputs.InputError("Source changed before decoding: " + item.alias)
+        if item.container_offset is not None:
+            if item.container_offset + expected_bytes > observation.state[2]:
+                raise inputs.InputError("Container extent is outside the source image")
+            stream.seek(item.container_offset)
         prefix = stream.read(2048)
         digest.update(prefix)
         result = bytearray(prefix)
         read_bytes = len(prefix)
         decoder = zlib.decompressobj() if item.version == 5 else None
         padding = 0
-        while True:
+        while read_bytes < expected_bytes:
             inputs._check_cancel(cancelled)
-            block = stream.read(CHUNK)
+            block = stream.read(min(CHUNK, expected_bytes - read_bytes))
             if not block:
                 break
             digest.update(block)
             read_bytes += len(block)
-            if read_bytes > observation.state[2]:
+            if read_bytes > expected_bytes:
                 raise inputs.InputError("Source grew during decoding")
             if decoder is None:
                 if len(result) + len(block) > header["declared_bytes"]:
@@ -121,8 +126,10 @@ def _cache_bytes(observation, expected_hash, cancelled, progress):
                     padding += len(block)
                     if padding > header["padding_bytes"] or any(block):
                         raise inputs.InputError("Unexpected Xbox trailing data or padding")
-            progress(item.alias, read_bytes, observation.state[2])
-        if read_bytes != observation.state[2] or len(result) != header["declared_bytes"]:
+            progress(item.alias, read_bytes, expected_bytes)
+        if item.container_offset is None and stream.read(1):
+            raise inputs.InputError("Source grew during decoding")
+        if read_bytes != expected_bytes or len(result) != header["declared_bytes"]:
             raise inputs.InputError("Truncated cache or inconsistent decompressed size")
         if decoder is not None and (not decoder.eof or padding != header["padding_bytes"]):
             raise inputs.InputError("Incomplete compressed stream or padding")

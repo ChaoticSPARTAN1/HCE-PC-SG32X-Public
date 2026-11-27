@@ -73,11 +73,44 @@ bool game_actor_remaps(const GameSpriteBank *bank, const GamePoseSchedule *sched
                        const uint16_t *palette, uint16_t count,
                        uint8_t remaps[GAME_ARMOR_COLORS][GAME_SPRITE_PALETTE_MAX]);
 /* Source index zero is transparent. Optional depth is 65535-clear, near smaller. */
+enum {
+    GAME_SPRITE_FX_NONE = 0,
+    GAME_SPRITE_FX_SHIELD_HIT = 1,
+    GAME_SPRITE_FX_OVERSHIELD = 2,
+    GAME_SPRITE_FX_SHIELD_RECHARGE = 4,
+    GAME_SPRITE_FX_CAMO = 8,
+    GAME_SPRITE_FX_ARM_MASK = 16,
+    GAME_SPRITE_FX_SHIELD_DEPLETED = 32
+};
+
+typedef struct {
+    uint8_t flags;
+    uint8_t phase;
+    uint8_t wipe_y;
+    uint8_t armor_min;
+    uint8_t armor_max;
+    uint8_t shield_ink[3];
+    uint8_t overshield_ink[3];
+    uint8_t camo_edge_ink;
+    const uint8_t *noise_16x16;
+} GameSpriteFx;
+
 /* Output-resolution weapon draw into a validated framebuffer viewport. */
 void game_sprite_blit_overlay(const GameSprite *sprite, const uint8_t *remap, volatile uint8_t *color,
                               unsigned stride, unsigned width, unsigned height, const RasterHooks *hooks);
+void game_sprite_blit_overlay_fx(const GameSprite *sprite, const uint8_t *remap, volatile uint8_t *color,
+                                 unsigned stride, unsigned width, unsigned height,
+                                 const GameSpriteFx *fx, const RasterHooks *hooks);
 void game_sprite_blit(const GameSprite *sprite, const uint8_t *remap,
                       volatile uint8_t *color, uint16_t *depth, unsigned width, unsigned height,
                       int x, int y, unsigned draw_width, unsigned draw_height, uint16_t z);
+void game_sprite_blit_serviced(const GameSprite *sprite, const uint8_t *remap,
+                              volatile uint8_t *color, uint16_t *depth, unsigned width, unsigned height,
+                              int x, int y, unsigned draw_width, unsigned draw_height,
+                              uint16_t z, const RasterHooks *hooks);
+void game_sprite_blit_fx(const GameSprite *sprite, const uint8_t *remap,
+                         volatile uint8_t *color, uint16_t *depth, unsigned width, unsigned height,
+                         int x, int y, unsigned draw_width, unsigned draw_height,
+                         uint16_t z, const GameSpriteFx *fx, const RasterHooks *hooks);
 
 #endif

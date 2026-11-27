@@ -2,10 +2,38 @@
 #define GAME_RENDER_GRADIENT_DIVIDE_H
 
 #include <stdint.h>
-#ifdef GAME_RENDER_GRADIENT_DIVU
+#if defined(GAME_RENDER_GRADIENT_RECIP)
+#include "recip_lut.h"
+#elif defined(GAME_RENDER_GRADIENT_DIVU)
 #include "divide.h"
 #endif
 
+#if defined(GAME_RENDER_GRADIENT_RECIP)
+typedef GameRenderRecip32 RenderDivisor;
+
+static inline RenderDivisor render_divisor(uint32_t denominator)
+{
+    return game_render_recip32_fast(denominator);
+}
+
+static inline int64_t render_gradient_divide(int64_t numerator, RenderDivisor divisor)
+{
+    return game_render_recip32_div_fast(numerator, divisor);
+}
+#elif defined(GAME_RENDER_GRADIENT_DIVU)
+/* Triangle areas are positive int32 values. Keep the exact device fallback. */
+typedef int32_t RenderDivisor;
+
+static inline RenderDivisor render_divisor(uint32_t denominator)
+{
+    return (int32_t)denominator;
+}
+
+static inline int64_t render_gradient_divide(int64_t numerator, RenderDivisor area)
+{
+    return divide_positive(numerator, area);
+}
+#else
 typedef struct {
     uint32_t denominator;
     uint32_t reciprocal;
@@ -22,13 +50,7 @@ static inline RenderDivisor render_divisor(uint32_t denominator)
     if (normalized < (UINT32_C(1) << 29)) { normalized <<= 2; shift += 2; }
     if (normalized < (UINT32_C(1) << 30)) { normalized <<= 1; shift++; }
     uint32_t reciprocal;
-#ifdef GAME_RENDER_GRADIENT_DIVU
-    /* The normalized area needs the signed divider only below the overflow boundary. */
-    reciprocal = normalized == (UINT32_C(1) << 30) ? UINT32_C(1) << 31 :
-        (uint32_t)divide_positive(INT64_C(1) << 61, (int32_t)normalized);
-#else
     reciprocal = (uint32_t)((UINT64_C(1) << 61) / normalized);
-#endif
     RenderDivisor value = { denominator, reciprocal, shift };
     return value;
 }
@@ -54,5 +76,6 @@ static inline int64_t render_gradient_divide(int64_t numerator, RenderDivisor di
     }
     return negative ? -(int64_t)quotient : quotient;
 }
+#endif
 
 #endif

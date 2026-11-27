@@ -140,17 +140,18 @@ def _bake_one(folder, map_id, observation, expected, external, schemas, cancelle
     teleporter_visuals = teleporter_surfaces.read_surfaces(document, geometry, schemas, cancelled)
     teleporter_texture_sources, neutral_faces = teleporter_materials.prepare_chicago(
         document, teleporter_visuals, schemas, external, cancelled) if textures else ([], frozenset())
+    neutral_world_sources, neutral_world_faces = teleporter_materials.find_neutral_world_faces(
+        document, geometry, schemas, external, cancelled) if textures else ([], frozenset())
+    neutral_faces = neutral_faces | neutral_world_faces
     render_geometry = _render_geometry(key, geometry)
     world_blob, flat_words, raw_materials, geometry_meta = packets.world_packet(
         render_geometry, region, schemas, source_placements.players, biped,
         battle_creek=key == 'beavercreek', cancelled=cancelled, neutral_faces=neutral_faces)
-    # The original hierarchy has a lower measured split-screen tail on
-    # Death Island's compressed offshore geometry.
-    if key == 'deathisland':
-        hierarchy = spatial.build_bvh(render_geometry, cancelled=cancelled)
-    else:
-        hierarchy = spatial.build_world_bvh(world_blob, cancelled=cancelled)
-    navigation, nodes, planes = packets.navigation_packet(solid.trees[0], cancelled)
+    # Use coarser leaves on heavy maps (>6,000 triangles) to cut BVH node traversal overhead.
+    bvh_leaf_size = 16 if len(render_geometry.surfaces) > 6000 else 8
+    hierarchy = spatial.build_world_bvh(world_blob, cancelled=cancelled, leaf_size=bvh_leaf_size)
+    navigation, nodes, planes = packets.navigation_packet(
+        solid.trees[0], cancelled, solid.materials, leaf_clusters=solid.render_leaf_clusters)
     spawns, accepted, rejected = packets.spawn_packet(source_placements.players, biped, nodes, planes, cancelled)
     slayer = [i for i in accepted if packets.SLAYER_TYPES.intersection(source_placements.players[i]['game_types'])]
     if len(slayer) < 4:
@@ -166,14 +167,21 @@ def _bake_one(folder, map_id, observation, expected, external, schemas, cancelle
     if ladders:
         assets['ladders.ldr'] = ladders
     face_records = None
+    masked_faces = frozenset()
     sky_meta = {'included': False, 'reason': 'Sky atlas requires a shared texture palette'}
     texture_meta = {'included': False, 'reason': 'Texture charts omitted by explicit diagnostic selection'}
     if textures:
         progress(alias + ' source charts', 0, len(geometry.surfaces))
         baked = texturebake.bake_world_patches(document, geometry, schemas, flat_words, 16,
-                                               external=external, cancelled=cancelled)
+                                               palette_budget=241,
+                                               external=external, cancelled=cancelled,
+                                               neutral_faces=neutral_faces)
         assets['textures.bin'] = packets.texture_packet(baked)
         face_records = baked.face_records
+        masked_faces = frozenset(
+            row['source_face'] for row in face_records
+            if (row['flags'] & 1) or row['base_offset'] == texturebake.MISSING or row['baked_offset'] == texturebake.MISSING
+        )
         texture_meta = {**baked.quality, 'included': True, 'palette_rgb555': baked.palette_rgb555,
                         'unsupported_reasons': dict(Counter(row['unsupported_reason'] for row in face_records
                                                             if row['unsupported_reason']))}
@@ -183,6 +191,15 @@ def _bake_one(folder, map_id, observation, expected, external, schemas, cancelle
         if sky is not None:
             assets['sky.bin'] = sky
         progress(alias + ' source sky', 1, 1)
+    assets['world.bvh'] = spatial.attach_bvh3_culling(
+        assets['world.bvh'],
+        world_blob,
+        vis_pvs_rows=visible.pvs_rows,
+        face_clusters=visible.surface_owners,
+        masked_faces=masked_faces,
+        texture_packet=assets.get('textures.bin'),
+        cancelled=cancelled,
+    )
     for name, data in assets.items():
         _write_packet(folder / name, data, cancelled)
     raw_bsp = memoryview(document.data)[region.file_offset:region.file_offset + region.bytes]
@@ -194,7 +211,8 @@ def _bake_one(folder, map_id, observation, expected, external, schemas, cancelle
                 'placements': source_placements, 'texture_faces': face_records,
                 'ladders': ladder_records,
                 'teleporter_visuals': teleporter_visuals,
-                'teleporter_texture_sources': teleporter_texture_sources}, cancelled)
+                'teleporter_texture_sources': teleporter_texture_sources,
+                'neutral_world_shaders': neutral_world_sources}, cancelled)
     files = {path.name: {'bytes': path.stat().st_size, 'sha256': _file_sha256(path)}
              for path in sorted(folder.iterdir())}
     receipt = {

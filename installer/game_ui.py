@@ -218,7 +218,7 @@ def _sequence_image(document, schemas, bitmap, sequence_index, external, cancell
     }
 
 
-def _reticle(document, schemas, weapon, external, cancelled):
+def _reticle(document, schemas, weapon, external, cancelled, *, mounted=False):
     from PIL import Image
 
     bind = _dependency(weapon.fields, "hud interface", "wphi")
@@ -237,18 +237,66 @@ def _reticle(document, schemas, weapon, external, cancelled):
     bitmap, overlay = candidates[0]
     sequence_index = _field(overlay, "sequence index")["values"][0]
     image, evidence = _sequence_image(document, schemas, bitmap, sequence_index, external, cancelled)
-    target = (max(1, (image.width + 1) // 2), max(1, (image.height * 7 + 7) // 15))
-    if target[0] > 320 or target[1] > 224:
+    if mounted:
+        # Crosshairs are centered independently of the weapon panel anchor.
+        scale_x, scale_y = (_field(overlay, axis + " scale")["values"][0] for axis in ("width", "height"))
+        offset_x, offset_y = _field(overlay, "anchor offset")["values"]
+        offset = (round(offset_x / 2), round(offset_y * 7 / 15))
+        target = (max(1, round(image.width * scale_x / 2)), max(1, round(image.height * scale_y * 7 / 15)))
+        extent = tuple(size + 2 * abs(position) for size, position in zip(target, offset, strict=True))
+        evidence.update(anchor_offset=[offset_x, offset_y], width_scale=scale_x, height_scale=scale_y,
+                        target_anchor_offset=offset)
+    else:
+        target = (max(1, (image.width + 1) // 2), max(1, (image.height * 7 + 7) // 15))
+        extent = target
+    if extent[0] > 320 or extent[1] > 224:
         raise bitmaps.BitmapUnsupported("Reticle does not fit the 320x224 HUD")
     image = image.resize(target, Image.Resampling.LANCZOS)
+    if mounted and extent != target:
+        canvas = Image.new("RGBA", extent)
+        canvas.paste(image, tuple(2 * max(0, position) for position in offset))
+        image = canvas
     return image, {
         **evidence,
         "weapon_path": weapon.path, "weapon_datum": weapon.datum,
         "weapon_source_records_sha256": weapon.source_records_sha256,
         "hud_path": hud.path, "hud_datum": hud.datum, "hud_source_records_sha256": hud.source_records_sha256,
-        "target_size": target,
+        "target_size": extent,
         "target_rgba_sha256": _digest(image.tobytes()), "other_unzoomed_overlays": len(candidates) - 1,
     }
+
+
+def _mounted_reticles(documents, schemas, external, cancelled):
+    from . import gameplay_vehicles
+    from .gameplay import _fields
+
+    assets = []
+    for kind, (alias, path) in enumerate(sandbox.VEHICLES):
+        document = documents.get(alias)
+        if document is None:
+            assets.append(((1, 1), b"\0", {"vehicle_id": kind, "vehicle_path": path, "reason": "Source map not selected"}))
+            continue
+        vehicle = _read(document, schemas, "vehi", path, cancelled)
+        _, binding = gameplay_vehicles._gun(document, _fields(vehicle.fields), schemas, cancelled)
+        if binding is None:
+            assets.append(((1, 1), b"\0", {"vehicle_id": kind, "vehicle_path": path, "reason": "No supported source mounted trigger"}))
+            continue
+        weapon = _read(document, schemas, "weap", binding["weapon"]["path"], cancelled)
+        image, receipt = _reticle(document, schemas, weapon, external, cancelled, mounted=True)
+        hud = tagrecords.read_tag(document, receipt["hud_datum"], schemas, cancelled)
+        elements = {name: len(_field(hud.fields, name)["records"]) for name in
+                    ("static elements", "meter elements", "number elements", "overlay elements")}
+        pixels = bytearray((image.width * image.height + 7) // 8)
+        for index, alpha in enumerate(image.getchannel("A").tobytes()):
+            if alpha >= 96:
+                pixels[index // 8] |= 0x80 >> (index & 7)
+        if not any(pixels):
+            raise inputs.InputError("Source mounted reticle became empty on conversion: " + path)
+        assets.append((image.size, pixels, {**receipt, "vehicle_id": kind, "vehicle_path": path,
+                         "vehicle_source_records_sha256": vehicle.source_records_sha256,
+                         "source_trigger": binding["source_trigger"], "weapon_panel_elements": elements,
+                         "target_index_sha256": _digest(pixels)}))
+    return assets
 
 
 def _multiplayer_hud(documents, schemas, external, cancelled):
@@ -298,7 +346,7 @@ def _multiplayer_hud(documents, schemas, external, cancelled):
     unit_image("health panel meter", "meter bitmap", (39, 4), meter=True)
     unit_image("motion sensor background", "interface bitmap", (32, 32), trim=False)
     unit_image("motion sensor foreground", "interface bitmap", (32, 32), trim=False, intensity=True)
-    add(source, _dependency(interface, "motion sensor blip bitmap", "bitm"), 0, (3, 3))
+    add(source, _dependency(interface, "motion sensor blip bitmap", "bitm"), 0, (5, 5))
     for path in (r"ui\hud\default", r"ui\hud\plasma_flare"):
         grenade = _read(source, schemas, "grhi", path, cancelled)
         overlay = _field(grenade.fields, "total grenades overlays")["records"][0]
@@ -330,10 +378,13 @@ def _multiplayer_hud(documents, schemas, external, cancelled):
             _field(meter, "sequence index")["values"][0], (40, 7), meter=True)
     from . import motion_tracker
 
-    tracker, tracker_receipt = motion_tracker.bake(source, schemas, unit, interface, external, cancelled)
+    mounts = _mounted_reticles(documents, schemas, external, cancelled)
+    assets.extend(mounts)
+    tracker, tracker_receipt = motion_tracker.bake(source, schemas, unit, interface, hud, external, cancelled)
     waypoints, waypoint_receipt = hud_waypoints.bake(source, schemas, hud, external, cancelled)
     return radar_range, assets, {"unit": unit.source_records_sha256, "globals": globals_tag.source_records_sha256,
                                  "sensor_range_q8": radar_range, "motion_tracker": tracker_receipt,
+                                 "mounted_reticles": [receipt for _, _, receipt in mounts],
                                  "waypoints": waypoint_receipt}, tracker, waypoints
 
 
@@ -449,15 +500,19 @@ class AudioClip:
     binding: dict
 
 
-def cook_sound(document, datum, schemas, clip_id, repeat, external=None, cancelled=lambda: False):
-    """Decode the first original pitch/permutation chain, with deterministic downmix and box resampling."""
-    if repeat not in (1, 2, 4) or type(clip_id) is not int or not 0 <= clip_id < 255:
-        raise inputs.InputError("Unsupported target audio clip or sample rate")
+MAX_AUDIO_CLIPS = 160
+
+
+def cook_sound(document, datum, schemas, clip_id, repeat, external=None, cancelled=lambda: False, *, permutation=0):
+    """Decode one original pitch/permutation chain, with deterministic downmix and box resampling."""
+    if (repeat not in (1, 2, 4, 8) or type(clip_id) is not int or not 0 <= clip_id < 255 or
+            type(permutation) is not int or permutation < 0):
+        raise inputs.InputError("Unsupported target audio clip, sample rate, or permutation")
     source = audio_source.decode_sound(document, datum, schemas, external, cancelled)
     by_id = {perm.permutation: perm for perm in source.permutations if perm.pitch_range == 0}
     pcm = bytearray()
     evidence = []
-    cursor = 0
+    cursor = permutation
     while cursor != -1:
         perm = by_id.get(cursor)
         if perm is None or not perm.samples:
@@ -481,19 +536,22 @@ def cook_sound(document, datum, schemas, clip_id, repeat, external=None, cancell
         chunk = data[first:first + step]
         signed = (sum(chunk) + 128 * len(chunk)) // (256 * len(chunk))
         samples.append(max(-128, min(127, signed)) & 255)
-    return AudioClip(clip_id, repeat, bytes(samples), {
+    binding = {
         "clip_id": clip_id, "source_alias": document.observation.file.alias,
         "datum": datum, "path": source.path, "pitch_range": 0, "permutations": evidence,
         "source_records_sha256": source.metadata.source_records_sha256,
         "source_channels": source.channels, "source_rate": source.sample_rate,
         "target_pwm_periods_per_sample": repeat, "target_bytes": len(samples),
         "target_sha256": _digest(samples),
-    })
+    }
+    if permutation:
+        binding["start_permutation"] = permutation
+    return AudioClip(clip_id, repeat, bytes(samples), binding)
 
 
 def pack_audio(clips):
     clips = sorted(clips, key=lambda clip: clip.clip_id)
-    if not 1 <= len(clips) <= 80 or len({c.clip_id for c in clips}) != len(clips):
+    if not 1 <= len(clips) <= MAX_AUDIO_CLIPS or len({c.clip_id for c in clips}) != len(clips):
         raise inputs.InputError("Audio bank needs unique clip IDs within its descriptor budget")
     table, samples = bytearray(), bytearray()
     start = GUI_HEADER.size + len(clips) * CLIP.size
@@ -510,6 +568,40 @@ def pack_audio(clips):
     if start + len(samples) > 4 << 20:
         raise inputs.InputError("Audio bank exceeds its four MiB packet bound")
     return bytes(GUI_HEADER.pack(b"GUA1", start + len(samples), len(clips), PWM_RATE, 0) + table + samples)
+
+
+def _lsnd_sound(document, schemas, bind, role, cancelled):
+    if bind["group"] != "lsnd" or bind["datum"] == 0xFFFFFFFF:
+        raise inputs.InputError("Source looping sound dependency is absent")
+    looping = tagrecords.read_tag(document, bind["datum"], schemas, cancelled)
+    tracks = _field(looping.fields, "tracks")["records"]
+    if not tracks:
+        raise inputs.InputError("Source looping sound has no tracks: " + looping.path)
+    sound = _dependency(tracks[0], role, "snd!")
+    return sound, looping
+
+
+def _attachment_lsnds(record):
+    result = []
+    for row in _field(record.fields, "attachments")["records"]:
+        dep = _field(row, "type")["dependency"]
+        if dep["group"] == "lsnd" and dep["datum"] != 0xFFFFFFFF:
+            result.append(dep)
+    return result
+
+
+def _mix_pcm8(sources, clip_id, repeat, source_alias, *, mix_note="Simultaneous signed PCM8 sum"):
+    from itertools import zip_longest
+
+    samples = bytes(max(-128, min(127, sum((v ^ 128) - 128 for v in row))) & 255
+                    for row in zip_longest(*(c.samples for c in sources), fillvalue=0))
+    receipt = {
+        "clip_id": clip_id, "source_alias": source_alias,
+        "target_pwm_periods_per_sample": repeat, "target_bytes": len(samples),
+        "target_sha256": _digest(samples),
+        "components": [clip.binding for clip in sources], "mix": mix_note,
+    }
+    return AudioClip(clip_id, repeat, samples, receipt)
 
 
 def _effect_sounds(document, schemas, bind, cancelled, *, immediate=False):
@@ -548,7 +640,9 @@ def _animation_clips(document, schemas, weapon, spec, external, cancelled, *, re
         name = bytes.fromhex(_field(row, "name")["text_bytes_hex"]).decode("ascii", errors="replace")
         by_name.setdefault(name, []).append(row)
     clips, missing = [], []
-    for clip_id, name in spec:
+    for entry in spec:
+        clip_id, name = entry[0], entry[1]
+        entry_repeat = entry[2] if len(entry) > 2 else repeat
         matches = by_name.get(name, ())
         reason = "No unique original animation matching " + name
         if len(matches) == 1:
@@ -564,7 +658,7 @@ def _animation_clips(document, schemas, weapon, spec, external, cancelled, *, re
                     reason = "Original animation cue needs deferred event timing"
                 else:
                     try:
-                        clip = cook_sound(document, bound["datum"], schemas, clip_id, repeat, external, cancelled)
+                        clip = cook_sound(document, bound["datum"], schemas, clip_id, entry_repeat, external, cancelled)
                     except audio_codec.AudioUnsupported as error:
                         reason = str(error)
                     else:
@@ -589,9 +683,22 @@ def _weapon_clips(documents, schemas, external, cancelled):
             continue
         document = documents[alias]
         weapon = _read(document, schemas, "weap", path, cancelled)
-        spec = ((32 + index, "first-person reload-full"), (48 + index, "first-person reload-empty"),
-                (64 + index, "first-person melee"))
-        animation_clips, animation_missing = _animation_clips(document, schemas, weapon, spec, external, cancelled)
+        reload_full_anim = "first-person exit-full" if index == 6 else "first-person reload-full"
+        spec = [
+            (32 + index, reload_full_anim, 8),
+            (48 + index, "first-person reload-empty", 8),
+            (64 + index, "first-person melee", 8),
+        ]
+        if index == 6:
+            # Shotgun pump-action rack (crisp repeat=2) plus ready and reload phase cues.
+            spec.extend((
+                (88, "first-person fire-1", 2),
+                (89, "first-person ready", 8),
+                (90, "first-person enter", 8),
+                (91, "first-person exit-empty", 8),
+            ))
+        animation_clips, animation_missing = _animation_clips(document, schemas, weapon, spec, external, cancelled,
+                                                              repeat=8)
         clips.extend(animation_clips)
         missing.extend(animation_missing)
         triggers = _field(weapon.fields, "triggers")["records"]
@@ -599,12 +706,36 @@ def _weapon_clips(documents, schemas, external, cancelled):
             missing.append({"clip_id": clip_id, "source": path, "reason": "No source trigger"})
             continue
         matches = _fire_dependencies(document, schemas, triggers[0], cancelled)
+        if not matches and index == 9:
+            # Flamethrower binds its continuous flame jet and ignition via attachment lsnds.
+            lsnds = _attachment_lsnds(weapon)
+            if not lsnds:
+                missing.append({"clip_id": clip_id, "source": path, "reason": "No fire lsnd attachment"})
+                continue
+            fire_snd, fire_lsnd = _lsnd_sound(document, schemas, lsnds[0], "loop", cancelled)
+            clip = cook_sound(document, fire_snd["datum"], schemas, clip_id, 8, external, cancelled)
+            clip.binding.update({"weapon_path": path, "weapon_datum": weapon.datum,
+                                 "weapon_source_records_sha256": weapon.source_records_sha256,
+                                 "loop_track_path": fire_lsnd.path, "loop_track_datum": fire_lsnd.datum,
+                                 "loop_track_sha256": fire_lsnd.source_records_sha256, "loop_role": "loop"})
+            clips.append(clip)
+            if len(lsnds) > 1:
+                ign_snd, ign_lsnd = _lsnd_sound(document, schemas, lsnds[1], "loop", cancelled)
+                ign = cook_sound(document, ign_snd["datum"], schemas, 110, 8, external, cancelled)
+                ign.binding.update({"weapon_path": path, "weapon_datum": weapon.datum,
+                                    "loop_track_path": ign_lsnd.path, "loop_track_datum": ign_lsnd.datum,
+                                    "loop_track_sha256": ign_lsnd.source_records_sha256, "loop_role": "loop"})
+                clips.append(ign)
+            continue
         if not matches:
             missing.append({"clip_id": clip_id, "source": path, "reason": "No fire cue in the primary trigger effect"})
             continue
         sound, effect = matches[0]
+        # Plasma Pistol shares the plasma rifle fire sound tag; select permutation 1 for a distinct tap waveform.
+        fire_perm = 1 if index == 7 else 0
         try:
-            clip = cook_sound(document, sound["datum"], schemas, clip_id, 2, external, cancelled)
+            clip = cook_sound(document, sound["datum"], schemas, clip_id, 2, external, cancelled,
+                              permutation=fire_perm)
         except audio_codec.AudioUnsupported as error:
             missing.append({"clip_id": clip_id, "source": sound["path"], "reason": str(error)})
             continue
@@ -622,6 +753,9 @@ def _mounted_clips(documents, schemas, external, cancelled):
     from .gameplay import _fields
 
     clips, missing = [], []
+    # Distinct owned permutations for vehicle mounts sharing multi-permutation tags.
+    mount_permutation = {1: 2, 2: 2, 3: 3}
+    mount_repeat = {2: 4, 7: 4}
     primary = [(identity, 0, 96 + identity) for identity in range(len(sandbox.VEHICLES))]
     secondary = [(identity, 1, 104 + index) for index, identity in enumerate(gameplay_vehicles.SECONDARY_VEHICLES)]
     for identity, trigger_index, clip_id in (*primary, *secondary):
@@ -644,23 +778,40 @@ def _mounted_clips(documents, schemas, external, cancelled):
         if not matches:
             missing.append({"clip_id": clip_id, "source": weapon.path, "reason": "No immediate mounted fire cue"})
             continue
+        repeat = mount_repeat.get(identity, 2) if trigger_index == 0 else 2
+        perm = mount_permutation.get(identity, 0) if trigger_index == 0 else 0
         try:
-            sources = [cook_sound(document, dep["datum"], schemas, clip_id, 2, external, cancelled)
+            sources = [cook_sound(document, dep["datum"], schemas, clip_id, repeat, external, cancelled,
+                                  permutation=perm)
                        for dep, _ in matches]
         except audio_codec.AudioUnsupported as error:
             missing.append({"clip_id": clip_id, "source": weapon.path, "reason": str(error)})
             continue
+        # Scorpion 90mm cannon mixes its firing blast (perm 2) with its tank shell flyby crack
+        # so the cannon has a distinct owned waveform never identical to frag grenade or AR.
+        if identity == 2 and trigger_index == 0:
+            shell = tagrecords.read_tag(document, _dependency(trigger, "projectile", "proj")["datum"],
+                                        schemas, cancelled)
+            flyby_dep = _dependency(shell.fields, "flyby sound", "snd!")
+            flyby = cook_sound(document, flyby_dep["datum"], schemas, 108, 4, external, cancelled)
+            flyby.binding.update({"vehicle_id": identity, "vehicle_path": vehicle.path,
+                                  "projectile_path": shell.path,
+                                  "projectile_source_records_sha256": shell.source_records_sha256})
+            clips.append(flyby)
+            sources.append(flyby)
+            susp_dep = _dependency(vehicle.fields, "suspension sound", "snd!")
+            susp = cook_sound(document, susp_dep["datum"], schemas, 109, 4, external, cancelled)
+            susp.binding.update({"vehicle_id": identity, "vehicle_path": vehicle.path,
+                                 "vehicle_source_records_sha256": vehicle.source_records_sha256})
+            clips.append(susp)
         if len(sources) == 1:
-            samples = sources[0].samples
-            receipt = dict(sources[0].binding)
+            clip = sources[0]
+            receipt = dict(clip.binding)
+            samples = clip.samples
         else:
-            # The original effect starts these components simultaneously.
-            from itertools import zip_longest
-            samples = bytes(max(-128, min(127, sum((v ^ 128) - 128 for v in row))) & 255
-                            for row in zip_longest(*(c.samples for c in sources), fillvalue=0))
-            receipt = {"clip_id": clip_id, "source_alias": alias, "target_pwm_periods_per_sample": 2,
-                       "target_bytes": len(samples), "target_sha256": _digest(samples),
-                       "components": [clip.binding for clip in sources], "mix": "Simultaneous signed PCM8 sum"}
+            mixed = _mix_pcm8(sources, clip_id, repeat, alias)
+            samples = mixed.samples
+            receipt = dict(mixed.binding)
         receipt.update({"vehicle_id": identity, "vehicle_path": vehicle.path,
                         "vehicle_source_records_sha256": vehicle.source_records_sha256,
                         "weapon_path": weapon.path, "weapon_source_records_sha256": weapon.source_records_sha256,
@@ -668,7 +819,32 @@ def _mounted_clips(documents, schemas, external, cancelled):
                             {"sound": dep["path"], "effect": effect.path if effect else None,
                              "effect_source_records_sha256": effect.source_records_sha256 if effect else None}
                             for dep, effect in matches]})
-        clips.append(AudioClip(clip_id, 2, samples, receipt))
+        clips.append(AudioClip(clip_id, repeat, samples, receipt))
+
+    # Vehicle continuous engine/turret loops (161 + vehicle_id) for Voice 1.
+    for identity, (alias, path) in enumerate(sandbox.VEHICLES):
+        engine_clip_id = 161 + identity
+        if alias not in documents:
+            missing.append({"clip_id": engine_clip_id, "source": path, "reason": "Source map not selected"})
+            continue
+        document = documents[alias]
+        vehicle = _read(document, schemas, "vehi", path, cancelled)
+        lsnds = _attachment_lsnds(vehicle)
+        if not lsnds:
+            missing.append({"clip_id": engine_clip_id, "source": path, "reason": "No engine lsnd attachment"})
+            continue
+        eng_snd, eng_lsnd = _lsnd_sound(document, schemas, lsnds[0], "loop", cancelled)
+        try:
+            eng = cook_sound(document, eng_snd["datum"], schemas, engine_clip_id, 8, external, cancelled)
+        except audio_codec.AudioUnsupported as error:
+            missing.append({"clip_id": engine_clip_id, "source": eng_snd["path"], "reason": str(error)})
+            continue
+        eng.binding.update({"vehicle_id": identity, "vehicle_path": vehicle.path,
+                            "vehicle_source_records_sha256": vehicle.source_records_sha256,
+                            "loop_track_path": eng_lsnd.path, "loop_track_datum": eng_lsnd.datum,
+                            "loop_track_sha256": eng_lsnd.source_records_sha256, "loop_role": "loop"})
+        clips.append(eng)
+
     detonations = [(106, *sandbox.VEHICLES[3], 1, True), (107, *sandbox.WEAPONS[8], 0, False)]
     for clip_id, alias, path, trigger_index, mounted in detonations:
         if alias not in documents:
@@ -690,7 +866,7 @@ def _mounted_clips(documents, schemas, external, cancelled):
             raise inputs.InputError("Detonation must bind one original immediate sound: " + projectile.path)
         sound, effect = matches[0]
         try:
-            clip = cook_sound(document, sound["datum"], schemas, clip_id, 2, external, cancelled)
+            clip = cook_sound(document, sound["datum"], schemas, clip_id, 4, external, cancelled)
         except audio_codec.AudioUnsupported as error:
             missing.append({"clip_id": clip_id, "source": sound["path"], "reason": str(error)})
             continue
@@ -710,31 +886,37 @@ def _combat_cues(documents, schemas, external, cancelled):
     if len(triggers) != 2:
         raise inputs.InputError("Plasma Pistol requires its original charged trigger")
 
-    def cue(clip_id, matches):
+    def cue(clip_id, matches, *, doc=source, repeat=2, permutation=0):
         if len(matches) != 1:
             raise inputs.InputError("Combat effect must have one original immediate sound")
         sound, effect = matches[0]
-        clip = cook_sound(source, sound["datum"], schemas, clip_id, 2, external, cancelled)
+        clip = cook_sound(doc, sound["datum"], schemas, clip_id, repeat, external, cancelled,
+                          permutation=permutation)
         if effect:
             clip.binding.update(effect_path=effect.path, effect_source_records_sha256=effect.source_records_sha256)
         return clip
 
-    charged = cue(80, _fire_dependencies(source, schemas, triggers[1], cancelled, immediate=True))
+    result = []
+    charged = cue(80, _fire_dependencies(source, schemas, triggers[1], cancelled, immediate=True), repeat=2)
     charged.binding.update(weapon_path=pistol.path, weapon_source_records_sha256=pistol.source_records_sha256,
                            source_trigger=1)
+    result.append(charged)
+
     globals_ = _read(source, schemas, "matg", r"globals\globals", cancelled)
     throw, blast = [], []
     for index, row in enumerate(_field(globals_.fields, "grenades")["records"]):
         projectile = tagrecords.read_tag(source, _dependency(row, "projectile", "proj")["datum"], schemas, cancelled)
         throw.append(cue(81, _effect_sounds(source, schemas, _field(row, "throwing effect")["dependency"],
-                                           cancelled, immediate=True)))
+                                            cancelled, immediate=True), repeat=2))
         blast.append(cue(82 + index, _effect_sounds(source, schemas, _field(projectile.fields, "effect")["dependency"],
-                                                   cancelled, immediate=True)))
+                                                    cancelled, immediate=True), repeat=4))
         blast[-1].binding.update(projectile_path=projectile.path,
                                  projectile_source_records_sha256=projectile.source_records_sha256)
     if len(throw) != 2 or throw[0].binding["datum"] != throw[1].binding["datum"]:
         raise inputs.InputError("Grenade types must both bind to their shared source throw cue")
     throw[0].binding["shared_throw_effects"] = [dict(clip.binding) for clip in throw]
+    result.append(throw[0])
+    result.extend(blast)
 
     overheating = []
     for index in (5, 9):
@@ -748,7 +930,106 @@ def _combat_cues(documents, schemas, external, cancelled):
             overheating[0].binding["permutations"] != overheating[1].binding["permutations"]):
         raise inputs.InputError("Plasma Rifle and Flamethrower must both bind to the original shared overheat cue")
     overheating[0].binding["shared_weapon_animations"] = [dict(clip.binding) for clip in overheating]
-    return [charged, throw[0], *blast, overheating[0]]
+    result.append(overheating[0])
+
+    # Rocket Launcher detonation (permutation 1 of rocket explosion -> distinct from Frag perm 0).
+    rocket_weap = _read(source, schemas, "weap", sandbox.WEAPONS[3][1], cancelled)
+    rocket_trig = _field(rocket_weap.fields, "triggers")["records"][0]
+    rocket_proj = tagrecords.read_tag(source, _dependency(rocket_trig, "projectile", "proj")["datum"],
+                                      schemas, cancelled)
+    rocket_blast = cue(85, _effect_sounds(source, schemas, _field(rocket_proj.fields, "effect")["dependency"],
+                                          cancelled, immediate=True), repeat=4, permutation=1)
+    rocket_blast.binding.update(weapon_path=rocket_weap.path, projectile_path=rocket_proj.path,
+                                projectile_source_records_sha256=rocket_proj.source_records_sha256)
+    result.append(rocket_blast)
+
+    # Needler single needle detonation (86) and supercombine explosion (87).
+    needler_weap = _read(source, schemas, "weap", sandbox.WEAPONS[4][1], cancelled)
+    needler_trig = _field(needler_weap.fields, "triggers")["records"][0]
+    needler_proj = tagrecords.read_tag(source, _dependency(needler_trig, "projectile", "proj")["datum"],
+                                       schemas, cancelled)
+    needle_det = cue(86, _effect_sounds(source, schemas, _field(needler_proj.fields, "effect")["dependency"],
+                                        cancelled, immediate=True), repeat=4)
+    needle_det.binding.update(weapon_path=needler_weap.path, projectile_path=needler_proj.path)
+    needle_super = cue(87, _effect_sounds(source, schemas, _field(needler_proj.fields, "super detonation")["dependency"],
+                                          cancelled, immediate=True), repeat=4)
+    needle_super.binding.update(weapon_path=needler_weap.path, projectile_path=needler_proj.path)
+    result.extend((needle_det, needle_super))
+
+    # Plasma Pistol charge start (92), charge loop (93), and overheat (94).
+    pp_lsnds = _attachment_lsnds(pistol)
+    if pp_lsnds:
+        for cid, role in ((92, "start"), (93, "loop")):
+            snd, lsnd = _lsnd_sound(source, schemas, pp_lsnds[0], role, cancelled)
+            clip = cook_sound(source, snd["datum"], schemas, cid, 4, external, cancelled)
+            clip.binding.update(weapon_path=pistol.path, loop_track_path=lsnd.path,
+                                loop_track_sha256=lsnd.source_records_sha256, loop_role=role)
+            result.append(clip)
+    pp_oh, _ = _animation_clips(source, schemas, pistol, ((94, "first-person o-h-s-enter"),),
+                                external, cancelled, repeat=4)
+    result.extend(pp_oh)
+
+    # Fuel Rod Gun (plasma_cannon) overheat (95) via trigger empty effect (Xbox ADPCM).
+    fr_alias, fr_path = sandbox.WEAPONS[8]
+    if fr_alias in documents:
+        fr_doc = documents[fr_alias]
+        fr_weap = _read(fr_doc, schemas, "weap", fr_path, cancelled)
+        fr_trig = _field(fr_weap.fields, "triggers")["records"][0]
+        fr_fxs = _field(fr_trig, "firing effects")["records"]
+        if fr_fxs:
+            empty_dep = _field(fr_fxs[0], "empty effect")["dependency"]
+            if empty_dep["group"] == "snd!" and empty_dep["datum"] != 0xFFFFFFFF:
+                fr_oh = cook_sound(fr_doc, empty_dep["datum"], schemas, 95, 4, external, cancelled)
+                fr_oh.binding.update(weapon_path=fr_weap.path,
+                                     weapon_source_records_sha256=fr_weap.source_records_sha256)
+                result.append(fr_oh)
+
+    # Shield HUD cues (170..173) from ui\hud\cyborg_mp.
+    unit_hud = _read(source, schemas, "unhi", r"ui\hud\cyborg_mp", cancelled)
+    hud_sounds = _field(unit_hud.fields, "sounds")["records"]
+    shield_map = ((0, 170, 2, "snd!"), (2, 171, 4, "lsnd"), (3, 172, 4, "lsnd"), (1, 173, 8, "lsnd"))
+    for slot_idx, cid, rep, expected_group in shield_map:
+        if slot_idx >= len(hud_sounds):
+            continue
+        dep = _field(hud_sounds[slot_idx], "sound")["dependency"]
+        if dep["group"] != expected_group or dep["datum"] == 0xFFFFFFFF:
+            continue
+        if expected_group == "lsnd":
+            snd, lsnd = _lsnd_sound(source, schemas, dep, "loop", cancelled)
+            clip = cook_sound(source, snd["datum"], schemas, cid, rep, external, cancelled)
+            clip.binding.update(unit_hud_path=unit_hud.path, loop_track_path=lsnd.path,
+                                loop_track_sha256=lsnd.source_records_sha256, loop_role="loop")
+        else:
+            clip = cook_sound(source, dep["datum"], schemas, cid, rep, external, cancelled)
+            clip.binding.update(unit_hud_path=unit_hud.path)
+        result.append(clip)
+
+    # Powerup pickup cues (174 overshield, 175 active camo, 176 health pack).
+    for cid, eqip_path in ((174, r"powerups\over shield"),
+                           (175, r"powerups\active camouflage"),
+                           (176, r"powerups\health pack")):
+        eqip = _read(source, schemas, "eqip", eqip_path, cancelled)
+        snd = _dependency(eqip.fields, "pickup sound", "snd!")
+        clip = cook_sound(source, snd["datum"], schemas, cid, 4, external, cancelled)
+        clip.binding.update(equipment_path=eqip.path, equipment_source_records_sha256=eqip.source_records_sha256)
+        result.append(clip)
+
+    # Flesh hit (177), blood splatter (178), and external shield impact (179).
+    for cid, effe_path in ((177, r"weapons\pistol\effects\impact h skin"),
+                           (178, r"effects\blood collision human")):
+        effe_tag = _tag(source, "effe", effe_path)
+        matches = _effect_sounds(source, schemas, {"group": "effe", "datum": effe_tag.datum, "path": effe_path},
+                                 cancelled, immediate=True)
+        if matches:
+            result.append(cue(cid, [matches[0]], repeat=2))
+    materials = _field(globals_.fields, "materials")["records"]
+    if len(materials) > 10:
+        sh_dep = _field(materials[10], "melee hit sound")["dependency"]
+        if sh_dep["group"] == "snd!" and sh_dep["datum"] != 0xFFFFFFFF:
+            sh_ext = cook_sound(source, sh_dep["datum"], schemas, 179, 4, external, cancelled)
+            sh_ext.binding.update(globals_path=globals_.path, material_index=10)
+            result.append(sh_ext)
+    return result
 
 
 def _multiplayer_clips(document, schemas, cancelled):
@@ -774,12 +1055,38 @@ def _multiplayer_clips(document, schemas, cancelled):
         raise inputs.InputError('Multiplayer biped requires one original dialogue variant')
     dialogue = tagrecords.read_tag(document, _dependency(variants[0], 'dialogue', 'udlg')['datum'],
                                    schemas, cancelled)
-    for clip_id, name in ((156, 'death quiet'), (157, 'death violent')):
+    # Extract all 5 distinct owned Master Chief death grunts (quiet perms 0..1, violent perms 0..2).
+    death_specs = (
+        (156, 'death quiet', 0),
+        (157, 'death violent', 0),
+        (158, 'death quiet', 1),
+        (159, 'death violent', 1),
+        (160, 'death violent', 2),
+    )
+    for clip_id, name, perm in death_specs:
         sound = _dependency(dialogue.fields, name, 'snd!')
-        clip = cook_sound(document, sound['datum'], schemas, clip_id, 2, cancelled=cancelled)
+        clip = cook_sound(document, sound['datum'], schemas, clip_id, 4, cancelled=cancelled, permutation=perm)
         clip.binding.update(dialogue_path=dialogue.path, dialogue_cue=name)
         clips.append(clip)
     return clips, missing
+
+
+def _live_multiplayer_clips(multiplayer):
+    """Select all live match, KOTH, and death cues within the fixed cartridge budget."""
+    live_sfx_ids = {139, 141, 142, 143, 156, 157, 158, 159, 160}
+    live_announcer_ids = {113, 120, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130,
+                          131, 133, 134, 144, 145, 147, 148, 151, 152, 153}
+    live = [clip for clip in multiplayer if clip.clip_id in live_sfx_ids]
+    for clip in multiplayer:
+        if clip.clip_id not in live_announcer_ids:
+            continue
+        # Keep match and KOTH announcer cues resident alongside the largest map's world packets.
+        pcm = array('b', clip.samples)
+        samples = bytes((sum(pcm[i:i + 2]) // len(pcm[i:i + 2])) & 255 for i in range(0, len(pcm), 2))
+        live.append(AudioClip(clip.clip_id, 8, samples, {**clip.binding,
+                              'target_pwm_periods_per_sample': 8, 'target_bytes': len(samples),
+                              'target_sha256': _digest(samples)}))
+    return live
 
 
 def cook_map_previews(documents, schemas, external, cancelled):
@@ -911,18 +1218,8 @@ def build_ui(context, cancellation, output, *, music_repeat=4):
         previews = cook_map_previews(documents, schemas, bitmap_bank, cancelled)
     preview_catalog = map_previews.pack({key: packet for key, (packet, _) in previews.items()})
     multiplayer_audio = pack_audio(multiplayer)
-    # Keep the complete bank in installer output and link currently playable cues.
-    live_ids = {113, 126, 127, 128, 129, 130, 133, 139, 141, 143, 156, 157}
-    live = [clip for clip in multiplayer if clip.clip_id in live_ids]
-    for clip in multiplayer:
-        if clip.clip_id not in (120, 121, 122, 123, 124, 125, 131, 134, 147):
-            continue
-        # Keep match audio resident alongside the largest map's world packets.
-        pcm = array('b', clip.samples)
-        samples = bytes((sum(pcm[i:i + 2]) // len(pcm[i:i + 2])) & 255 for i in range(0, len(pcm), 2))
-        live.append(AudioClip(clip.clip_id, 8, samples, {**clip.binding,
-                              'target_pwm_periods_per_sample': 8, 'target_bytes': len(samples),
-                              'target_sha256': _digest(samples)}))
+    # Keep the complete bank in installer output and link all live combat/match/KOTH cues.
+    live = _live_multiplayer_clips(multiplayer)
     audio = pack_audio([*clips, *live])
     audio_receipt['clips'].extend(clip.binding for clip in live)
     output = Path(output)

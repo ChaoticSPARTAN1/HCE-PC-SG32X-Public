@@ -3,9 +3,11 @@
 
 #include "match.h"
 
-enum { GAME_VEHICLE_TYPES = 8, GAME_VEHICLE_BANSHEE = 3, GAME_VEHICLE_ROCKET_HOG = 4,
-       GAME_VEHICLE_STATIONARY_TURRET = 5, GAME_VEHICLE_SEATS = 6, GAME_VEHICLE_MAX = 64,
-       GAME_VEHICLE_SCORPION = 2 };
+enum { GAME_VEHICLE_TYPES = 8, GAME_VEHICLE_WARTHOG = 0, GAME_VEHICLE_GHOST = 1,
+       GAME_VEHICLE_SCORPION = 2, GAME_VEHICLE_BANSHEE = 3, GAME_VEHICLE_ROCKET_HOG = 4,
+       GAME_VEHICLE_STATIONARY_TURRET = 5, GAME_VEHICLE_PC_WARTHOG = 6,
+       GAME_VEHICLE_SEATS = 6, GAME_VEHICLE_MAX = 64 };
+enum { GAME_VEHICLE_SEAT_GUNNER = 8, GAME_VEHICLE_SEAT_PERSONAL_WEAPONS = 32 };
 
 typedef struct {
     int32_t camera[3];
@@ -34,13 +36,13 @@ typedef struct {
 } GameVehicleRule;
 
 typedef struct {
-    int32_t position[3], speed_q16;
-    uint32_t yaw, pitch, roll, ready_tick, reload_at;
+    int32_t position[3], speed_q16, strafe_q16;
+    uint32_t yaw, pitch, roll, turret_yaw, ready_tick, reload_at;
     uint32_t secondary_ready_tick, secondary_reload_at;
     uint16_t source_index, gun_loaded, gun_reserve;
     uint16_t secondary_loaded, secondary_reserve;
     uint8_t kind, available, occupants[GAME_VEHICLE_SEATS], turret_heading, next_muzzle;
-    uint8_t next_secondary_muzzle;
+    uint8_t next_secondary_muzzle, recoil_ticks;
 } GameVehicle;
 
 typedef struct {
@@ -58,5 +60,18 @@ bool game_vehicles_open_mode(const uint8_t *packet, size_t bytes,
                              MatchMode mode, bool include_allowed, GameVehicles *out);
 uint8_t game_vehicle_tick(void *context, MatchState *match, unsigned actor, const MatchCommand *command);
 bool game_vehicle_has_secondary(const GameVehicles *garage, const MatchActor *actor);
+/* Return dedicated mounted weapon ID (0..7 primary, 8..9 secondary) or MATCH_NONE if unarmed. */
+uint8_t game_vehicle_weapon_id(const GameVehicles *garage, const MatchActor *actor, bool secondary);
+/* Return true when actor's seat uses an exterior 3P chase camera clear of the vehicle hull. */
+bool game_vehicle_camera_is_third_person(const GameVehicles *garage, const MatchActor *actor);
+/* Compute exterior 3P render chase camera while keeping actor->flight.current inside the seat.
+   Returns true if actor is in a 3P seat; sets *show_own_vehicle when clear of the hull. */
+bool game_vehicle_view_camera(const GameVehicles *garage, const MatchState *match,
+                              unsigned actor_id, ViewCamera *out, bool *show_own_vehicle);
+/* Return index of first active vehicle intersected by segment a->b (expanded by expand_q16), or -1. */
+int game_vehicles_segment_hit(const GameVehicles *garage, const int32_t a[3], const int32_t b[3],
+                              int32_t expand_q16, int32_t hit_pos[3]);
+/* Copy active vehicle world position into out_pos; return false if invalid or unavailable. */
+bool game_vehicles_position(const GameVehicles *garage, unsigned index, int32_t out_pos[3]);
 
 #endif

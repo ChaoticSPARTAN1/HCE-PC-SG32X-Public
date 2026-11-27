@@ -4,7 +4,7 @@ from collections import Counter
 import hashlib
 import struct
 
-from . import inputs, texturebake
+from . import inputs, texturebake, world_fx
 
 
 SIZE = 16
@@ -46,38 +46,33 @@ def pack_grenade_fx(atlas, receipt):
         for frame in source:
             offset, length = frame['rgba_offset'], frame['rgba_bytes']
             image = Image.frombytes('RGBA', (frame['width'], frame['height']), atlas[offset:offset + length])
-            image.thumbnail((SIZE, SIZE), Image.Resampling.LANCZOS)
-            canvas = Image.new('RGBA', (SIZE, SIZE))
-            canvas.paste(image, ((SIZE - image.width) // 2, (SIZE - image.height) // 2))
-            pixels = []
-            for red, green, blue, alpha in canvas.get_flattened_data():
-                rgb = tuple(max(0, min(255, round(channel * factor))) for channel, factor in zip((red, green, blue), tint[1:]))
-                opacity = alpha * tint[0]
-                if additive:
-                    opacity *= max(red, green, blue) / 255
-                level = max(0, min(15, round(opacity * 15 / 255)))
-                color = texturebake._word(*rgb)
+            canvas = world_fx.fit_image(image, SIZE, additive=additive)
+            pixels = world_fx.pixels(canvas, tint, additive)
+            for color, level in pixels:
                 if level:
                     colors[color] += level
-                pixels.append((color, level))
             frames.append(pixels)
-        cooked.append((frames, ticks, world_size))
+        cooked.append((frames, ticks, world_size, additive))
         bindings.append({'effect': name, 'source': record['record'], 'sequence': sequence['source'],
                          'frame_samples': [frame['source_frame'] for frame in source], 'ticks': ticks,
-                         'size_q16': world_size, 'additive_coverage': additive})
+                         'size_q16': world_size, 'additive': additive,
+                         'framebuffer_blend_function': settings['framebuffer blend function'][0]})
     palette = texturebake._palette(colors, (), 16)
     rgb = list(map(texturebake._channels, palette))
     remap = {word: min(range(len(palette)), key=lambda i: sum((a - b) ** 2 for a, b in
              zip(rgb[i], texturebake._channels(word)))) for word in colors}
     directory, payload = bytearray(), bytearray()
     start = 48 + 12 * len(cooked)
-    for frames, ticks, size in cooked:
-        directory.extend(struct.pack('>BBHII', len(frames), ticks, 0, size, start + len(payload)))
+    for frames, ticks, size, additive in cooked:
+        directory.extend(struct.pack('>4BII', len(frames), ticks, world_fx.ADDITIVE if additive else 0,
+                                     0, size, start + len(payload)))
         for frame in frames:
             payload.extend(((remap[color] << 4) | alpha) if alpha else 0 for color, alpha in frame)
     words = (*palette, *((0,) * (16 - len(palette))))
     packet = (struct.pack('>4s3I16H', b'GFX1', start + len(payload), len(cooked), SIZE, *words) +
               directory + payload)
+    packet = world_fx.append_blend(packet)
     return bytes(packet), {'sha256': hashlib.sha256(packet).hexdigest(), 'bytes': len(packet), 'layers': bindings,
                            'scope': 'Single billboards sampled from original grenade states. Ordered opacity and '
-                                    'palette remapping approximate alpha and additive source rendering.'}
+                                    'palette remapping approximate alpha rendering. Source add uses saturated '
+                                    'RGB555 addition bound to the destination map palette.'}

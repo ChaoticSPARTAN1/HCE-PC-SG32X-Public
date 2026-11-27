@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -26,6 +27,23 @@ class NativeLayoutTests(unittest.TestCase):
         receipt = {"program_bytes": padded, "static_ram_end": ram,
                    "assets": {} if assets is None else assets}
         (self.path / "candidate-receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
+
+    def test_fixed_parser_rom_is_separate_from_the_ram_copy(self):
+        self.write_link()
+        cold = bytes(range(32))
+        (self.path / "cold.bin").write_bytes(cold)
+        with (self.path / "target.map").open("a", encoding="utf-8") as link_map:
+            link_map.write(".romtext  0x0201f200 0x20\n")
+        path = self.path / "candidate-receipt.json"
+        receipt = json.loads(path.read_text())
+        receipt.update(cold_code_offset=0x1f200, cold_code_bytes=32, cold_code_sha256=hashlib.sha256(cold).hexdigest())
+        path.write_text(json.dumps(receipt))
+        result = check(self.path)
+        self.assertEqual(result["regions"]["fixed_parsers"]["used_bytes"], 32)
+        self.assertEqual(result["regions"]["sh2"]["used_bytes"], 516)
+        (self.path / "cold.bin").write_bytes(bytes(32))
+        with self.assertRaisesRegex(ValueError, "Fixed parser code"):
+            check(self.path)
 
     def test_padding_can_fill_the_exact_cartridge_window(self):
         self.write_link(program=0x1E000 - 1, host=0x800, ram=0x39FFC)

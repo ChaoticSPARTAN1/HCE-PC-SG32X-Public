@@ -53,6 +53,8 @@ class InputFile:
     cache_id: str | None
     kind: int | None
     resource_type: int | None = None
+    container_offset: int | None = None
+    container_bytes: int | None = None
 
 
 @dataclass(frozen=True)
@@ -89,15 +91,17 @@ def _paths(plan):
     for path in paths:
         _reject_reparse(path)
     xbox, pc, output = tuple(path.resolve() for path in paths)
+    if not xbox.is_dir() and not xbox.is_file():
+        raise InputError("An explicit existing Xbox ISO or source folder is required")
+    if pc.is_file():
+        raise InputError("PC source input must be an extracted maps folder or installation folder")
+    if not pc.is_dir():
+        raise InputError("An explicit existing PC source folder is required")
     for source in (xbox, pc):
-        if source.is_file():
-            raise InputError("Disc-image extraction is not implemented; choose extracted map folders")
-        if not source.is_dir():
-            raise InputError("An explicit existing source folder is required")
         if source.is_relative_to(output) or output.is_relative_to(source):
             raise InputError("Source and output folders must not overlap")
     if xbox.is_relative_to(pc) or pc.is_relative_to(xbox):
-        raise InputError("Xbox and PC source folders must be separate")
+        raise InputError("Xbox and PC source locations must be separate")
     if output.exists() and not output.is_dir():
         raise InputError("Output path must be a folder")
     _protect_project_roots((xbox, pc), output)
@@ -144,10 +148,16 @@ def _map_folder(root: Path):
     raise InputError("Select a map folder or its installation parent containing maps/ui.map")
 
 
-def _discover(plan, cancelled):
+def _discover_with_disc(plan, cancelled):
     _check_cancel(cancelled)
     xbox, pc, _ = _paths(plan)
-    folders = {"xbox": _map_folder(xbox), "pc": _map_folder(pc)}
+    disc = None
+    folders = {"pc": _map_folder(pc)}
+    if xbox.is_file():
+        from . import xiso
+        disc = xiso.inspect_iso(xbox, cancelled)
+    else:
+        folders["xbox"] = _map_folder(xbox)
     requests = []
     for index in sorted(plan.maps):
         key, _, edition = MAPS[index]
@@ -163,17 +173,29 @@ def _discover(plan, cancelled):
     observations = []
     for edition, key, kind, resource_type in sorted(set(requests)):
         _check_cancel(cancelled)
-        path = folders[edition] / (key + ".map")
-        _reject_reparse(path)
-        if not path.is_file():
-            raise InputError("Missing required input: " + edition + "/" + key + ".map")
-        if not path.resolve().is_relative_to(folders[edition].resolve()):
-            raise InputError("Source file escapes its selected folder")
-        item = InputFile(edition + "/" + key + ".map", path,
-                         None if resource_type else (5 if edition == "xbox" else 7),
-                         None if resource_type else key, kind, resource_type)
+        if edition == "xbox" and disc is not None:
+            entry = disc.files.get("maps/" + key + ".map")
+            if entry is None:
+                raise InputError("Xbox ISO is missing required input: xbox/" + key + ".map")
+            item = InputFile(edition + "/" + key + ".map", disc.path, 5, key, kind, None,
+                             container_offset=entry.offset, container_bytes=entry.size)
+        else:
+            path = folders[edition] / (key + ".map")
+            _reject_reparse(path)
+            if not path.is_file():
+                raise InputError("Missing required input: " + edition + "/" + key + ".map")
+            if not path.resolve().is_relative_to(folders[edition].resolve()):
+                raise InputError("Source file escapes its selected folder")
+            item = InputFile(edition + "/" + key + ".map", path,
+                             None if resource_type else (5 if edition == "xbox" else 7),
+                             None if resource_type else key, kind, resource_type)
         observations.append(_observe(item))
-    return tuple(observations)
+    return tuple(observations), disc
+
+
+def _discover(plan, cancelled):
+    observations, _ = _discover_with_disc(plan, cancelled)
+    return observations
 
 
 def _ascii_field(raw: bytes, label: str):
@@ -191,22 +213,30 @@ def _ascii_field(raw: bytes, label: str):
 def _observe(item: InputFile):
     with item.path.open("rb") as stream:
         before = os.fstat(stream.fileno())
+        if item.container_offset is not None:
+            if (item.container_bytes is None or item.container_offset < 0 or item.container_bytes < 0 or
+                    item.container_offset + item.container_bytes > before.st_size):
+                raise InputError("Container extent is outside the source image: " + item.alias)
+            item_size = item.container_bytes
+            stream.seek(item.container_offset)
+        else:
+            item_size = before.st_size
         if item.resource_type:
-            if not 16 <= before.st_size <= MAX_RESOURCE_BYTES:
+            if not 16 <= item_size <= MAX_RESOURCE_BYTES:
                 raise InputError("Resource size exceeds supported bounds: " + item.alias)
             head = stream.read(16)
             resource_type, names, table, count = struct.unpack("<4I", head)
             if (resource_type != item.resource_type or not 0 < count <= 262144 or
-                    not 16 <= names <= table <= before.st_size or
-                    table + count * 12 > before.st_size):
+                    not 16 <= names <= table <= item_size or
+                    table + count * 12 > item_size):
                 raise InputError("Invalid resource table bounds: " + item.alias)
             header = {"resource_type": resource_type, "resource_count": count,
                       "names_offset": names, "table_offset": table}
         else:
-            if not 2048 < before.st_size <= MAX_CACHE_BYTES + (1 << 20):
+            if not 2048 < item_size <= MAX_CACHE_BYTES + (1 << 20):
                 raise InputError("Cache file size exceeds supported bounds: " + item.alias)
             head = stream.read(2048)
-            if head[:4] != b"daeh" or head[-4:] != b"toof":
+            if len(head) != 2048 or head[:4] != b"daeh" or head[-4:] != b"toof":
                 raise InputError("Invalid cache signatures: " + item.alias)
             version, declared, padding, tag_offset, tag_size = struct.unpack_from("<5I", head, 4)
             name = _ascii_field(head[32:64], "cache identity")
@@ -220,7 +250,7 @@ def _observe(item: InputFile):
                 raise InputError("Invalid cache/tag extent: " + item.alias)
             if version == 5 and padding > 4095:
                 raise InputError("Invalid compressed cache padding: " + item.alias)
-            if version == 7 and declared != before.st_size:
+            if version == 7 and declared != item_size:
                 raise InputError("PC declared size differs from the file: " + item.alias)
             header = {"version": version, "cache_id": name, "build": build, "kind": kind,
                       "declared_bytes": declared, "tag_offset": tag_offset,
@@ -234,22 +264,29 @@ def _observe(item: InputFile):
 
 def _hash_observation(observation, cancelled, progress):
     item = observation.file
+    expected_bytes = item.container_bytes if item.container_offset is not None else observation.state[2]
     hasher = hashlib.sha256()
     with item.path.open("rb") as stream:
         if _state(os.fstat(stream.fileno())) != observation.state:
             raise InputError("Source changed before hashing: " + item.alias)
+        if item.container_offset is not None:
+            if item.container_offset + expected_bytes > observation.state[2]:
+                raise InputError("Container extent is outside the source image: " + item.alias)
+            stream.seek(item.container_offset)
         total = 0
-        while True:
+        while total < expected_bytes:
             _check_cancel(cancelled)
-            block = stream.read(1 << 20)
+            block = stream.read(min(1 << 20, expected_bytes - total))
             if not block:
                 break
             total += len(block)
-            if total > observation.state[2]:
+            if total > expected_bytes:
                 raise InputError("Source grew during hashing: " + item.alias)
             hasher.update(block)
-            progress(item.alias, total, observation.state[2])
-        if total != observation.state[2] or _state(os.fstat(stream.fileno())) != observation.state:
+            progress(item.alias, total, expected_bytes)
+        if item.container_offset is None and stream.read(1):
+            raise InputError("Source grew during hashing: " + item.alias)
+        if total != expected_bytes or _state(os.fstat(stream.fileno())) != observation.state:
             raise InputError("Source changed during hashing: " + item.alias)
     if _state(item.path.stat()) != observation.state:
         raise InputError("Source changed after hashing: " + item.alias)

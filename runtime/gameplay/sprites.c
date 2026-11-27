@@ -2,7 +2,13 @@
 #include "raster.h"
 #include "match.h"
 
-enum { HEADER = 24, ENTRY = 12, MAX_DIMENSION = 96, ACTOR_HEADER = 16, ACTOR_ROW = 12, ARMOR_SHADES = 3 };
+enum { HEADER = 24, ENTRY = 12, MAX_DIMENSION = 160, ACTOR_HEADER = 16, ACTOR_ROW = 12, ARMOR_SHADES = 3 };
+
+#if defined(__sh__) && defined(__GNUC__) && !defined(__clang__)
+#define SPRITE_HOT __attribute__((optimize("O2")))
+#else
+#define SPRITE_HOT
+#endif
 
 static uint16_t be16(const uint8_t *p)
 {
@@ -14,17 +20,17 @@ static uint32_t be32(const uint8_t *p)
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
 }
 
-static unsigned span_bits(unsigned encoding)
+SPRITE_HOT static unsigned span_bits(unsigned encoding)
 {
     return encoding >= 2 ? encoding + 4 : 8;
 }
 
-static unsigned span_bytes(unsigned length, unsigned bits)
+SPRITE_HOT static unsigned span_bytes(unsigned length, unsigned bits)
 {
     return (length * bits + 7u) >> 3;
 }
 
-static uint8_t span_pixel(const uint8_t *data, unsigned index, unsigned bits)
+SPRITE_HOT static inline uint8_t span_pixel(const uint8_t *data, unsigned index, unsigned bits)
 {
     if (bits == 8) return data[index];
     unsigned bit = index * bits, shift = bit & 7u;
@@ -406,7 +412,7 @@ bool game_actor_remaps(const GameSpriteBank *bank, const GamePoseSchedule *sched
     return true;
 }
 
-static void write_sprite_overlay(volatile uint8_t *dest, uint8_t value)
+SPRITE_HOT static void write_sprite_overlay(volatile uint8_t *dest, uint8_t value)
 {
 #ifdef __sh__
     /* 32X overwrite addresses ignore zero byte writes. Use the ordinary
@@ -422,7 +428,46 @@ static void write_sprite_overlay(volatile uint8_t *dest, uint8_t value)
     *dest = value;
 }
 
-static unsigned scaled_edge(unsigned source, unsigned step, uint32_t reciprocal)
+typedef union {
+    uint8_t b[324];
+    uint16_t h[162];
+    uint32_t w[81];
+} OverlayLine;
+
+SPRITE_HOT static void write_overlay_run(volatile uint8_t *dest, const OverlayLine *buf,
+                                         unsigned align, unsigned x0, unsigned x1)
+{
+    unsigned x = x0;
+    if ((((uintptr_t)dest) & 3u) == align) {
+        unsigned p = align + x;
+        if (x < x1 && (p & 1u)) {
+            write_sprite_overlay(dest + x, buf->b[p]);
+            ++x;
+            ++p;
+        }
+        if (x + 2u <= x1 && (p & 2u)) {
+            *(volatile uint16_t *)(dest + x) = buf->h[p >> 1];
+            x += 2u;
+            p += 2u;
+        }
+        volatile uint32_t *dw = (volatile uint32_t *)(dest + x);
+        const uint32_t *sw = buf->w + (p >> 2);
+        while (x + 4u <= x1) {
+            *dw++ = *sw++;
+            x += 4u;
+        }
+        if (x + 2u <= x1) {
+            *(volatile uint16_t *)(dest + x) = buf->h[(align + x) >> 1];
+            x += 2u;
+        }
+    }
+    while (x < x1) {
+        write_sprite_overlay(dest + x, buf->b[align + x]);
+        ++x;
+    }
+}
+
+SPRITE_HOT static unsigned scaled_edge(unsigned source, unsigned step, uint32_t reciprocal)
 {
     uint32_t numerator = (source << 16) + step - 1;
     if (!reciprocal) return numerator / step;
@@ -436,44 +481,13 @@ static unsigned scaled_edge(unsigned source, unsigned step, uint32_t reciprocal)
 void game_sprite_blit_overlay(const GameSprite *sprite, const uint8_t *remap, volatile uint8_t *color,
                               unsigned stride, unsigned width, unsigned height, const RasterHooks *hooks)
 {
-    if (!sprite || !sprite->pixels || !sprite->width || !sprite->height || !remap || !color ||
-        !width || width > stride || stride > 320 || !height || height > 224) return;
-    unsigned step_x = ((unsigned)sprite->width << 16) / width;
-    unsigned step_y = ((unsigned)sprite->height << 16) / height;
-    unsigned bits = span_bits(sprite->row_spans);
-    uint32_t reciprocal = 0;
-    if (sprite->row_spans && step_x <= INT32_MAX &&
-        be16(sprite->pixels + 2u * sprite->height) != be16(sprite->pixels))
-        reciprocal = UINT32_MAX / step_x + 1u;
-    for (unsigned y = 0, sy = 0; y < height; ++y, sy += step_y) {
-        unsigned source_y = sy >> 16;
-        volatile uint8_t *dest = color + y * stride;
-        if (sprite->row_spans) {
-            const uint8_t *cursor = sprite->pixels + be16(sprite->pixels + 2 * source_y);
-            const uint8_t *end = sprite->pixels + be16(sprite->pixels + 2 * (source_y + 1));
-            while (cursor < end) {
-                unsigned begin = cursor[0], count = cursor[1];
-                const uint8_t *row = cursor + 2;
-                unsigned x = scaled_edge(begin, step_x, reciprocal), stop = scaled_edge(begin + count, step_x, reciprocal);
-                if (stop > width) stop = width;
-                for (unsigned sx = x * step_x; x < stop; ++x, sx += step_x)
-                    write_sprite_overlay(dest + x, remap[span_pixel(row, (sx >> 16) - begin, bits)]);
-                cursor = row + span_bytes(count, bits);
-            }
-        } else {
-            const uint8_t *row = sprite->pixels + source_y * sprite->width;
-            for (unsigned x = 0, sx = 0; x < width; ++x, sx += step_x) {
-                uint8_t pixel = row[sx >> 16];
-                if (pixel) write_sprite_overlay(dest + x, remap[pixel]);
-            }
-        }
-        if (hooks && hooks->progress) hooks->progress(hooks->context);
-    }
+    game_sprite_blit_overlay_fx(sprite, remap, color, stride, width, height, NULL, hooks);
 }
 
-void game_sprite_blit(const GameSprite *sprite, const uint8_t *remap,
-                      volatile uint8_t *color, uint16_t *depth, unsigned width, unsigned height,
-                      int x, int y, unsigned draw_width, unsigned draw_height, uint16_t z)
+SPRITE_HOT void game_sprite_blit_serviced(const GameSprite *sprite, const uint8_t *remap,
+                                          volatile uint8_t *color, uint16_t *depth, unsigned width, unsigned height,
+                                          int x, int y, unsigned draw_width, unsigned draw_height,
+                                          uint16_t z, const RasterHooks *hooks)
 {
     unsigned step_x, step_y, sx_base, sy;
     int x0, y0, x1, y1, dy;
@@ -494,6 +508,7 @@ void game_sprite_blit(const GameSprite *sprite, const uint8_t *remap,
     sy = (unsigned)(y0 - y) * step_y;
     unsigned bits = span_bits(sprite->row_spans);
     for (dy = y0; dy < y1; ++dy, sy += step_y) {
+        if (hooks && !(dy & 3) && hooks->progress) hooks->progress(hooks->context);
         const uint8_t *row;
         unsigned target = (unsigned)dy * width + (unsigned)x0;
         unsigned sx = sx_base;
@@ -530,4 +545,279 @@ void game_sprite_blit(const GameSprite *sprite, const uint8_t *remap,
             }
         }
     }
+}
+
+SPRITE_HOT static bool fx_is_arm(uint8_t raw_pixel, uint8_t mapped, const GameSpriteFx *fx)
+{
+    uint8_t lo = fx->armor_min ? fx->armor_min : 249u;
+    uint8_t hi = fx->armor_max ? fx->armor_max : 251u;
+    return fx->armor_min ? (raw_pixel >= lo && raw_pixel <= hi)
+                         : ((mapped >= lo && mapped <= hi) || (raw_pixel >= lo && raw_pixel <= hi));
+}
+
+SPRITE_HOT static int fx_shade_pixel(uint8_t raw_pixel, uint8_t mapped, unsigned sx, unsigned sy,
+                                     bool is_edge, bool in_wipe_band, const GameSpriteFx *fx)
+{
+    static const uint8_t bayer2x2[4] = {0, 2, 3, 1};
+    uint8_t flags = fx->flags;
+    if ((flags & GAME_SPRITE_FX_ARM_MASK) && !fx_is_arm(raw_pixel, mapped, fx))
+        return (int)mapped;
+    unsigned nx = (sx + fx->phase) & 15u;
+    unsigned ny = (sy + (fx->phase >> 1)) & 15u;
+    uint8_t raw_n = fx->noise_16x16 ? fx->noise_16x16[(ny << 4) | nx]
+                                    : (uint8_t)(((nx * 17u) ^ (ny * 31u) ^ (fx->phase * 13u)) & 255u);
+    uint8_t sample = (fx->noise_16x16 && raw_n < 16u) ? (uint8_t)(raw_n * 17u) : raw_n;
+    /* Bottom-to-top shield recharge wave: bright plasma-noise static sweeping upward. */
+    if ((flags & GAME_SPRITE_FX_SHIELD_RECHARGE) && in_wipe_band && (is_edge || sample >= 40u)) {
+        uint8_t ink = fx->shield_ink[is_edge || sample >= 176u ? 2 : sample >= 96u ? 1 : 0];
+        if (ink) return (int)ink;
+    }
+    /* Depleted shield crackle: intermittent Halo CE gold/white + electric cyan arcs along armor edges. */
+    if ((flags & GAME_SPRITE_FX_SHIELD_DEPLETED) &&
+        ((is_edge && sample >= 112u) || (sample >= 204u && (((sx ^ sy ^ fx->phase) & 3u) == 0u)))) {
+        uint8_t ink = sample >= 200u ? fx->shield_ink[2] :
+                      (((nx ^ ny) & 1u) && fx->overshield_ink[0]) ? fx->overshield_ink[0] : fx->shield_ink[1];
+        if (ink) return (int)ink;
+    }
+    /* Overshield Fresnel shimmer: vivid golden-white edge aura + animated plasma-noise speckles. */
+    uint8_t os_thresh = (flags & GAME_SPRITE_FX_ARM_MASK) ? 88u : 144u;
+    if ((flags & GAME_SPRITE_FX_OVERSHIELD) && (is_edge || sample >= os_thresh)) {
+        uint8_t ink = fx->overshield_ink[is_edge ? (sample >= 136u ? 2 : 1) : (sample >= 192u ? 2 : 0)];
+        if (ink) return (int)ink;
+    }
+    /* Shield hit Fresnel static: authentic Halo CE electric cyan + ice-blue + white plasma static
+       (no jarring yellow/cyan checkerboard, keeping Overshield's golden shimmer unmistakable). */
+    uint8_t hit_thresh = (flags & GAME_SPRITE_FX_ARM_MASK) ? 84u : 152u;
+    if ((flags & GAME_SPRITE_FX_SHIELD_HIT) && (is_edge || sample >= hit_thresh)) {
+        uint8_t ink = is_edge ? (sample >= 160u ? fx->shield_ink[2] : fx->shield_ink[1])
+                              : (sample >= 208u ? fx->shield_ink[2] : sample >= 172u ? fx->shield_ink[1] : fx->shield_ink[0]);
+        if (ink) return (int)ink;
+    }
+    if (flags & GAME_SPRITE_FX_CAMO) {
+        if (is_edge) {
+            if (((sx + sy + fx->phase) & 1u) == 0)
+                return (int)(fx->camo_edge_ink ? fx->camo_edge_ink : mapped);
+            return -1;
+        }
+        unsigned bayer = bayer2x2[((sy & 1u) << 1) | (sx & 1u)];
+        if (bayer != (fx->phase & 3u)) return -1;
+    }
+    return (int)mapped;
+}
+
+SPRITE_HOT static bool span_v_edge(const GameSprite *sprite, unsigned source_y)
+{
+    return source_y == 0 || source_y + 1u == sprite->height ||
+           be16(sprite->pixels + 2u * (source_y - 1u)) == be16(sprite->pixels + 2u * source_y) ||
+           be16(sprite->pixels + 2u * (source_y + 1u)) == be16(sprite->pixels + 2u * (source_y + 2u));
+}
+
+SPRITE_HOT static bool fx_in_wipe(unsigned remaining, unsigned span_h, const GameSpriteFx *fx)
+{
+    if (!(fx->flags & GAME_SPRITE_FX_SHIELD_RECHARGE)) return false;
+    unsigned from_bottom = span_h > 1 ? (remaining * 255u) / (span_h - 1u) : 0u;
+    int wipe_diff = (int)from_bottom - (int)fx->wipe_y;
+    return wipe_diff >= -36 && wipe_diff <= 36;
+}
+
+SPRITE_HOT void game_sprite_blit_overlay_fx(const GameSprite *sprite, const uint8_t *remap, volatile uint8_t *color,
+                                            unsigned stride, unsigned width, unsigned height,
+                                            const GameSpriteFx *fx, const RasterHooks *hooks)
+{
+    if (!sprite || !sprite->pixels || !sprite->width || !sprite->height || !remap || !color ||
+        !width || width > stride || stride > 320 || !height || height > 224) return;
+    bool has_fx = fx && fx->flags;
+    unsigned step_x = ((unsigned)sprite->width << 16) / width;
+    unsigned step_y = ((unsigned)sprite->height << 16) / height;
+    unsigned bits = span_bits(sprite->row_spans);
+    uint32_t reciprocal = 0;
+    if (sprite->row_spans && step_x <= INT32_MAX &&
+        be16(sprite->pixels + 2u * sprite->height) != be16(sprite->pixels))
+        reciprocal = UINT32_MAX / step_x + 1u;
+    OverlayLine line;
+    unsigned align = (unsigned)((uintptr_t)color & 3u);
+    uint8_t *buf = line.b + align;
+    uint16_t span_x0[16], span_x1[16];
+    unsigned span_count = 0, prev_source_y = ~0u;
+    bool arm_mask = has_fx && (fx->flags & GAME_SPRITE_FX_ARM_MASK);
+    for (unsigned y = 0, sy = 0; y < height; ++y, sy += step_y) {
+        unsigned source_y = sy >> 16;
+        volatile uint8_t *dest = color + y * stride;
+        if (sprite->row_spans) {
+            if (!has_fx && source_y == prev_source_y) {
+                for (unsigned i = 0; i < span_count; ++i)
+                    write_overlay_run(dest, &line, align, span_x0[i], span_x1[i]);
+            } else {
+                bool in_wipe = has_fx && fx_in_wipe(height - 1u - y, height, fx);
+                bool v_edge = has_fx && span_v_edge(sprite, source_y);
+                const uint8_t *cursor = sprite->pixels + be16(sprite->pixels + 2u * source_y);
+                const uint8_t *end = sprite->pixels + be16(sprite->pixels + 2u * (source_y + 1u));
+                span_count = 0;
+                while (cursor < end) {
+                    unsigned begin = cursor[0], count = cursor[1], finish = begin + count;
+                    const uint8_t *row = cursor + 2;
+                    unsigned x0 = scaled_edge(begin, step_x, reciprocal);
+                    unsigned stop = scaled_edge(finish, step_x, reciprocal);
+                    if (stop > width) stop = width;
+                    unsigned prev_px = ~0u;
+                    uint8_t raw = 0, mapped = 0;
+                    if (!has_fx) {
+                        for (unsigned x = x0, sx = x0 * step_x; x < stop; ++x, sx += step_x) {
+                            unsigned cur_px = sx >> 16;
+                            if (cur_px != prev_px) {
+                                prev_px = cur_px;
+                                mapped = remap[span_pixel(row, cur_px - begin, bits)];
+                            }
+                            buf[x] = mapped;
+                        }
+                        if (x0 < stop) {
+                            write_overlay_run(dest, &line, align, x0, stop);
+                            if (span_count < 16u) {
+                                span_x0[span_count] = (uint16_t)x0;
+                                span_x1[span_count] = (uint16_t)stop;
+                            }
+                            ++span_count;
+                        }
+                    } else {
+                        unsigned run_start = x0;
+                        bool skip_fx = false;
+                        for (unsigned x = x0, sx = x0 * step_x; x < stop; ++x, sx += step_x) {
+                            unsigned src_x = sx >> 16;
+                            if (src_x != prev_px) {
+                                prev_px = src_x;
+                                raw = span_pixel(row, src_x - begin, bits);
+                                mapped = remap[raw];
+                                skip_fx = arm_mask && !fx_is_arm(raw, mapped, fx);
+                            }
+                            int out = skip_fx ? (int)mapped
+                                              : fx_shade_pixel(raw, mapped, x, y,
+                                                               v_edge || src_x <= begin + 1u || src_x + 2u >= finish,
+                                                               in_wipe, fx);
+                            if (out >= 0) {
+                                buf[x] = (uint8_t)out;
+                            } else {
+                                if (x > run_start) write_overlay_run(dest, &line, align, run_start, x);
+                                run_start = x + 1u;
+                            }
+                        }
+                        if (stop > run_start) write_overlay_run(dest, &line, align, run_start, stop);
+                    }
+                    cursor = row + span_bytes(count, bits);
+                }
+                prev_source_y = (!has_fx && span_count <= 16u) ? source_y : ~0u;
+            }
+        } else {
+            bool in_wipe = has_fx && fx_in_wipe(height - 1u - y, height, fx);
+            const uint8_t *row = sprite->pixels + source_y * sprite->width;
+            const uint8_t *row_up = source_y > 0 ? row - sprite->width : NULL;
+            const uint8_t *row_dn = source_y + 1u < sprite->height ? row + sprite->width : NULL;
+            for (unsigned x = 0, sx = 0; x < width; ++x, sx += step_x) {
+                unsigned src_x = sx >> 16;
+                uint8_t raw = row[src_x];
+                if (!raw) continue;
+                int out = (int)remap[raw];
+                if (has_fx) {
+                    bool edge = src_x == 0 || src_x + 1u == sprite->width || !row[src_x - 1u] || !row[src_x + 1u] ||
+                                !row_up || !row_up[src_x] || !row_dn || !row_dn[src_x];
+                    out = fx_shade_pixel(raw, (uint8_t)out, x, y, edge, in_wipe, fx);
+                }
+                if (out >= 0) write_sprite_overlay(dest + x, (uint8_t)out);
+            }
+        }
+        if (hooks && !(y & 7u) && hooks->progress) hooks->progress(hooks->context);
+    }
+}
+
+SPRITE_HOT void game_sprite_blit_fx(const GameSprite *sprite, const uint8_t *remap,
+                                    volatile uint8_t *color, uint16_t *depth, unsigned width, unsigned height,
+                                    int x, int y, unsigned draw_width, unsigned draw_height,
+                                    uint16_t z, const GameSpriteFx *fx, const RasterHooks *hooks)
+{
+    if (!fx || !fx->flags) {
+        game_sprite_blit_serviced(sprite, remap, color, depth, width, height, x, y,
+                                  draw_width, draw_height, z, hooks);
+        return;
+    }
+    unsigned step_x, step_y, sx_base, sy;
+    int x0, y0, x1, y1, dy;
+    if (!sprite || !sprite->pixels || !sprite->width || !sprite->height || !remap || !color ||
+        !draw_width || !draw_height || draw_width > 512 || draw_height > 512 ||
+        !width || width > 512 || !height || height > 512 || x < -512 || y < -512 ||
+        x >= (int)width || y >= (int)height) return;
+    x0 = x < 0 ? 0 : x;
+    y0 = y < 0 ? 0 : y;
+    x1 = x + (int)draw_width;
+    y1 = y + (int)draw_height;
+    if (x1 > (int)width) x1 = (int)width;
+    if (y1 > (int)height) y1 = (int)height;
+    if (x0 >= x1 || y0 >= y1) return;
+    step_x = ((unsigned)sprite->width << 16) / draw_width;
+    step_y = ((unsigned)sprite->height << 16) / draw_height;
+    sx_base = (unsigned)(x0 - x) * step_x;
+    sy = (unsigned)(y0 - y) * step_y;
+    unsigned bits = span_bits(sprite->row_spans);
+    unsigned span_h = (unsigned)(y1 - y0);
+    for (dy = y0; dy < y1; ++dy, sy += step_y) {
+        if (hooks && !(dy & 3) && hooks->progress) hooks->progress(hooks->context);
+        bool in_wipe = fx_in_wipe((unsigned)(y1 - 1 - dy), span_h, fx);
+        const uint8_t *row;
+        unsigned target = (unsigned)dy * width + (unsigned)x0;
+        unsigned sx = sx_base;
+        int dx;
+        if (sprite->row_spans) {
+            unsigned source_y = sy >> 16;
+            const uint8_t *cursor = sprite->pixels + be16(sprite->pixels + 2u * source_y);
+            const uint8_t *end = sprite->pixels + be16(sprite->pixels + 2u * (source_y + 1u));
+            unsigned begin = 0, finish = 0;
+            if (cursor == end) continue;
+            bool v_edge = span_v_edge(sprite, source_y);
+            row = cursor;
+            for (dx = x0; dx < x1; ++dx, sx += step_x, ++target) {
+                unsigned source_x = sx >> 16;
+                while (source_x >= finish && cursor < end) {
+                    begin = cursor[0];
+                    finish = begin + cursor[1];
+                    row = cursor + 2;
+                    cursor = row + span_bytes(cursor[1], bits);
+                }
+                if (source_x >= finish) break;
+                if (source_x >= begin && (!depth || z < depth[target])) {
+                    uint8_t raw = span_pixel(row, source_x - begin, bits);
+                    bool edge = v_edge || source_x <= begin + 1u || source_x + 2u >= finish;
+                    int out = fx_shade_pixel(raw, remap[raw], (unsigned)dx, (unsigned)dy, edge, in_wipe, fx);
+                    if (out >= 0) {
+                        color[target] = (uint8_t)out;
+                        if (depth) depth[target] = z;
+                    }
+                }
+            }
+            continue;
+        }
+        unsigned source_y = sy >> 16;
+        row = sprite->pixels + source_y * sprite->width;
+        const uint8_t *row_up = source_y > 0 ? row - sprite->width : NULL;
+        const uint8_t *row_dn = source_y + 1u < sprite->height ? row + sprite->width : NULL;
+        for (dx = x0; dx < x1; ++dx, sx += step_x, ++target) {
+            unsigned source_x = sx >> 16;
+            uint8_t value = row[source_x];
+            if (value && (!depth || z < depth[target])) {
+                bool edge = source_x == 0 || source_x + 1u == sprite->width ||
+                            !row[source_x - 1u] || !row[source_x + 1u] ||
+                            !row_up || !row_up[source_x] || !row_dn || !row_dn[source_x];
+                int out = fx_shade_pixel(value, remap[value], (unsigned)dx, (unsigned)dy, edge, in_wipe, fx);
+                if (out >= 0) {
+                    color[target] = (uint8_t)out;
+                    if (depth) depth[target] = z;
+                }
+            }
+        }
+    }
+}
+
+void game_sprite_blit(const GameSprite *sprite, const uint8_t *remap,
+                      volatile uint8_t *color, uint16_t *depth, unsigned width, unsigned height,
+                      int x, int y, unsigned draw_width, unsigned draw_height, uint16_t z)
+{
+    game_sprite_blit_serviced(sprite, remap, color, depth, width, height, x, y,
+                              draw_width, draw_height, z, NULL);
 }

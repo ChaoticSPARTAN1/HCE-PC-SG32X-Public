@@ -33,18 +33,19 @@ def launch() -> None:
     panel.grid(sticky="nsew")
     panel.columnconfigure(1, weight=1)
     ttk.Label(panel, text="HCE+PC-SG32X", font=("TkDefaultFont", 18, "bold")).grid(
-        row=0, column=0, columnspan=3, sticky="w")
-    ttk.Label(panel, text="Use the extracted map folders from your Xbox and PC backups. All 19 maps are selected.").grid(
-        row=1, column=0, columnspan=3, sticky="w", pady=(4, 16))
+        row=0, column=0, columnspan=4, sticky="w")
+    ttk.Label(panel, text="Select your owned Xbox CE ISO or extracted folder and PC maps folder. All 19 maps are selected.").grid(
+        row=1, column=0, columnspan=4, sticky="w", pady=(4, 16))
     fields, widgets = {}, []
     file_filters = {
         "badge": (("PNG image", "*.png"),),
         "startup": (("32X startup binary", "*.bin"), ("All files", "*.*")),
     }
-    for row, (key, label) in enumerate((("xbox", "Xbox CE source folder"),
-                                       ("pc", "PC CE source folder"),
+    iso_filters = (("Xbox ISO image", "*.iso *.xiso"), ("All files", "*.*"))
+    for row, (key, label) in enumerate((("xbox", "Xbox CE ISO or folder"),
+                                       ("pc", "PC CE maps folder"),
                                        ("output", "Private build output folder"),
-                                       ("startup", "32X startup binary"),
+                                       ("startup", "32X startup binary (optional)"),
                                        ("badge", "Optional title badge PNG"),
                                        ("vehicles", "Reuse verified PC vehicle sprite bakes"),
                                        ("banshee", "Reuse a verified Banshee sprite bake")), start=2):
@@ -59,27 +60,42 @@ def launch() -> None:
             if selected:
                 field.set(selected)
 
-        button = ttk.Button(panel, text="Browse", command=browse)
-        button.grid(row=row, column=2, padx=(8, 0), pady=4)
-        widgets.extend((entry, button))
+        if key == "xbox":
+            def browse_iso(field=fields[key]):
+                selected = filedialog.askopenfilename(parent=root, filetypes=iso_filters)
+                if selected:
+                    field.set(selected)
 
-    streamed_build = tk.BooleanVar()
-    stream_option = ttk.Checkbutton(panel, text="Also build the streamed EverDrive launcher",
+            iso_button = ttk.Button(panel, text="Browse ISO", command=browse_iso)
+            iso_button.grid(row=row, column=2, padx=(8, 0), pady=4)
+            folder_button = ttk.Button(panel, text="Browse Folder", command=browse)
+            folder_button.grid(row=row, column=3, padx=(6, 0), pady=4)
+            widgets.extend((entry, iso_button, folder_button))
+        else:
+            button = ttk.Button(panel, text="Browse", command=browse)
+            button.grid(row=row, column=2, columnspan=2, sticky="ew", padx=(8, 0), pady=4)
+            widgets.extend((entry, button))
+
+    streamed_build = tk.BooleanVar(value=True)
+    stream_option = ttk.Checkbutton(panel, text="Also build EverDrive and Pocket streamed launchers (all 19 maps)",
                                     variable=streamed_build)
-    stream_option.grid(row=9, column=0, columnspan=3, sticky="w", pady=(8, 0))
+    stream_option.grid(row=9, column=0, columnspan=4, sticky="w", pady=(8, 0))
     widgets.append(stream_option)
-    ttk.Label(panel, text="EverDrive card path for map data: /4 Homebrew/Halo CE 32X/Streamed/MAPS.HXP").grid(
-        row=10, column=0, columnspan=3, sticky="w", pady=(4, 0))
+    ttk.Label(
+        panel,
+        text="Card map data path — EverDrive: /4 Homebrew/Halo CE 32X/Streamed/MAPS.HXP  |  Pocket: Assets/chaotic32x/common/MAPS.HXP",
+        wraplength=700,
+    ).grid(row=10, column=0, columnspan=4, sticky="w", pady=(4, 0))
 
     status = tk.StringVar(value="Ready to verify owned inputs, prepare source assets, or build cartridges.")
     progress_text = tk.StringVar(value="No task running")
     progress_bar = ttk.Progressbar(panel, maximum=100)
-    progress_bar.grid(row=11, column=0, columnspan=3, sticky="ew", pady=(16, 4))
-    ttk.Label(panel, textvariable=progress_text).grid(row=12, column=0, columnspan=3, sticky="w")
+    progress_bar.grid(row=11, column=0, columnspan=4, sticky="ew", pady=(16, 4))
+    ttk.Label(panel, textvariable=progress_text).grid(row=12, column=0, columnspan=4, sticky="w")
     ttk.Label(panel, textvariable=status, wraplength=700).grid(
-        row=13, column=0, columnspan=3, sticky="w", pady=(8, 12))
+        row=13, column=0, columnspan=4, sticky="w", pady=(8, 12))
     ttk.Label(panel, text="Game assets are generated locally from your backups. Build output is for private testing.",
-              wraplength=700).grid(row=16, column=0, columnspan=3, sticky="w", pady=(14, 0))
+              wraplength=700).grid(row=16, column=0, columnspan=4, sticky="w", pady=(14, 0))
 
     messages = Queue()
     token = None
@@ -98,7 +114,7 @@ def launch() -> None:
         nonlocal token, worker, result_folder
         if worker is not None or closing:
             return
-        plan = Plan(fields["xbox"].get(), fields["pc"].get(), fields["output"].get(),
+        plan = Plan(fields["xbox"].get().strip(), fields["pc"].get().strip(), fields["output"].get().strip(),
                     title_badge=fields["badge"].get().strip() or None,
                     banshee_bake=fields["banshee"].get().strip() or None,
                     pc_vehicle_bake=fields["vehicles"].get().strip() or None,
@@ -121,8 +137,9 @@ def launch() -> None:
                 else:
                     options = {"link_stream": True} if stream else {}
                     result = prepare_game(plan, token, progress, link_cartridges=operation == "build", **options)
-            except Exception:
-                result = Result(Status.IO_ERROR, "worker", "The installer task stopped unexpectedly.")
+            except Exception as exc:
+                result = Result(Status.IO_ERROR, "worker",
+                                f"The installer task stopped unexpectedly ({type(exc).__name__}).")
             messages.put(("result", (operation, result)))
 
         worker = Thread(target=work, name="input-task", daemon=True)
@@ -146,7 +163,7 @@ def launch() -> None:
             status.set(f"Could not open the verified output folder.\n{result_folder}")
 
     actions = ttk.Frame(panel)
-    actions.grid(row=14, column=0, columnspan=3, sticky="w")
+    actions.grid(row=14, column=0, columnspan=4, sticky="w")
     inspect_button = ttk.Button(actions, text="Inspect and hash sources", command=lambda: start("inspect"))
     inspect_button.grid(row=0, column=0, padx=(0, 8))
     assets_button = ttk.Button(actions, text="Prepare source assets", command=lambda: start("assets"))
@@ -159,7 +176,7 @@ def launch() -> None:
     open_button.grid(row=15, column=0, columnspan=3, sticky="w", pady=(10, 0))
     ttk.Button(panel, text="About", command=lambda: messagebox.showinfo(
         "About HCE+PC-SG32X", "32X port by ChaoticSPARTAN1", parent=root)).grid(
-        row=15, column=2, sticky="e", pady=(10, 0))
+        row=15, column=3, sticky="e", pady=(10, 0))
     action_buttons.extend((inspect_button, assets_button, build_button))
 
     def poll():
@@ -189,6 +206,8 @@ def launch() -> None:
                     stream = info.get("streamed")
                     if stream:
                         scope += f"\nEverDrive launcher {stream['rom']}\nMap data {stream['pack']}"
+                        if stream.get("pocket_rom"):
+                            scope += f"\nPocket launcher {stream['pocket_rom']}"
                     status.set(f"{result.detail}\n{editions['xbox']} Xbox maps and {editions['pc']} PC-exclusive maps. "
                                f"{scope}\n{result_folder}")
                 else:

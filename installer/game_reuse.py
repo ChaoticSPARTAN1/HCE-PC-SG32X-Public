@@ -119,6 +119,18 @@ def _inventory(folder, cancelled):
                 inputs._reject_reparse(cartridge)
                 for name in ("game.32x", "candidate-receipt.json"):
                     record(cartridge / name)
+        elif path.name == "Streamed":
+            # Streamed launcher directories also contain linker scratch files (e.g. target.map)
+            # that embed staging paths. Track only the deterministic streamed products.
+            if (path / "MAPS.HXP").is_file():
+                record(path / "MAPS.HXP")
+            for sub in ("launcher", "pocket-launcher"):
+                subdir = path / sub
+                if subdir.is_dir():
+                    inputs._reject_reparse(subdir)
+                    for name in ("game.32x", "candidate-receipt.json"):
+                        if (subdir / name).is_file():
+                            record(subdir / name)
         elif path.is_dir():
             walk(path)
         else:
@@ -156,7 +168,10 @@ def _read_verified(folder, key, cancelled):
                 raise ValueError("cartridge receipt mismatch")
         streamed = index.get("streamed")
         if streamed is not None:
-            for kind, name in (("rom", "Streamed/launcher/game.32x"), ("pack", "Streamed/MAPS.HXP")):
+            checks = [("rom", "Streamed/launcher/game.32x"), ("pack", "Streamed/MAPS.HXP")]
+            if "pocket_rom" in streamed:
+                checks.append(("pocket_rom", "Streamed/pocket-launcher/game.32x"))
+            for kind, name in checks:
                 if streamed[kind] != name or inventory[name] != {
                     "bytes": streamed[kind + "_bytes"], "sha256": streamed[kind + "_sha256"]
                 }:

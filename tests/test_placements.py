@@ -2,7 +2,7 @@
 import struct
 import unittest
 
-from installer import cache, inputs, layouts, placements
+from installer import cache, inputs, layouts, objective_modes, placements
 from test_world import geometry_fixture
 
 
@@ -45,6 +45,24 @@ class PlacementTests(unittest.TestCase):
     def test_cancelled_records_are_not_returned(self):
         with self.assertRaises(inputs.InputCancelled):
             placements.decode_placements(placements_fixture(self.schemas), self.schemas, lambda: True)
+
+    def test_koth_hills_group_type8_flags_into_centroids_and_radii(self):
+        objectives = (
+            {"type": 0, "usage_id": 0, "position": (0.0, 0.0, 0.0)},
+            {"type": 8, "usage_id": 1, "position": (10.0, 0.0, 1.0)},
+            {"type": 8, "usage_id": 1, "position": (14.0, 0.0, 1.0)},
+            {"type": 8, "usage_id": 0, "position": (-2.0, -2.0, 0.5)},
+            {"type": 8, "usage_id": 0, "position": (2.0, 2.0, 0.5)},
+        )
+        hills = objective_modes.koth_hills(objectives)
+        self.assertEqual(len(hills), 2)
+        self.assertEqual(hills[0][0], 0)
+        self.assertAlmostEqual(hills[0][1][0], 0.0)
+        self.assertAlmostEqual(hills[0][1][1], 0.0)
+        self.assertGreaterEqual(hills[0][2], 2.8)
+        self.assertEqual(hills[1][0], 1)
+        self.assertAlmostEqual(hills[1][1][0], 12.0)
+        self.assertAlmostEqual(hills[1][2], 2.0)
 
 
 if __name__ == "__main__":

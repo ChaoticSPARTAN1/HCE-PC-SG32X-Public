@@ -109,7 +109,7 @@ def validate_rom_header(header: bytes, rom_size: int, startup_hash: str, *, dire
             if (kind in ids or not 1 <= kind <= 29 or not size or offset & 3 or
                     not 0x18000 <= offset < rom_size or size > rom_size - offset):
                 raise ValueError("Banked 32X asset extent is invalid")
-            if kind == 26 and size != 36 and (not 60 <= size <= 300 or (size - 44) % 16):
+            if kind == 26 and size != 36 and (not 60 <= size <= 428 or (size - 44) % 16):
                 raise ValueError("Banked 32X objective packet size is invalid")
             if kind == 27 and size != 36 + 128 * 104 // 2:
                 raise ValueError("Banked 32X map preview packet size is invalid")

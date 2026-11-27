@@ -5,7 +5,7 @@
 
 int main(int argc, char **argv)
 {
-    uint8_t packet[4096], color[80 * 56];
+    uint8_t packet[65536], color[80 * 56];
     uint16_t depth[80 * 56], palette[] = {0, 0x0001, 0x7fff};
     ViewCamera camera = {{0,0,0}, {0,1073741824,0, 0,0,1073741824, 1073741824,0,0}};
     const ViewFrustum frustum = {256, 64 * 65536, 65536, 22937};

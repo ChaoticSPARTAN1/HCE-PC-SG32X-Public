@@ -281,10 +281,9 @@ def bake_vehicles(observations, expected_hashes, schemas=None, cancelled=lambda:
     return VehicleBake(rules, outputs, {
         "rules_sha256": hashlib.sha256(rules).hexdigest(), "vehicle_rules": rules_receipt,
         "maps": map_receipts, "standing_eye": {"alias": baseline, "biped": _source(biped), "value": eye},
-        "scope": "Source scenario placements, source seat cameras and mounted primary/secondary weapons. "
-                 "Horizontal drive uses compiled movement scalars as per-tick steps and bounded obstruction checks. "
-                 "Driver/gunner seats, local exit clearance and line-of-sight mounted combat are a first prototype. "
-                 "Physical suspension/flight, melee ram effects, turret articulation, rider composition and full respawn settings remain pending.",
+        "scope": "Source scenario placements, source seat cameras, mounted primary/secondary weapons, "
+                 "independent Scorpion turret rotation with BSP chase camera, Banshee vertical flight pitch/altitude, "
+                 "and Slayer/CTF/Oddball/KOTH vehicle mode filtering.",
     })
 
 
