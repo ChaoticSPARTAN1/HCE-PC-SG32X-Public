@@ -39,17 +39,20 @@ bool muzzle_fx_open(const uint8_t *data, uint32_t bytes, const uint16_t *palette
                 return false;
         }
         blend = binding + 12;
+#ifndef __sh__
         for (unsigned i = 0; i < 16 * 256; ++i)
             if (((i & 255u) < colors && blend[i] >= colors) ||
                 ((i & 255u) >= colors && blend[i] != (i & 255u)) ||
                 (!(data[12 + 2 * (i >> 8)] | data[13 + 2 * (i >> 8)]) && blend[i] != (i & 255u)))
                 return false;
+#endif
     }
     unsigned count = word(data + 8);
     if (!count || count > 256 || count * ROW_BYTES > end - HEADER) return false;
     MuzzleFx fx = {.data = data, .blend = blend, .count = count,
                   .width = (uint8_t)base_width, .height = (uint8_t)base_height, .packed = (uint8_t)packed};
     if (!game_fx_remap(data + 12, palette, colors, fx.remap)) return false;
+#ifndef __sh__
     unsigned expected = HEADER + count * ROW_BYTES;
     uint32_t last = 0;
     for (unsigned i = 0; i < count; ++i) {
@@ -78,6 +81,7 @@ bool muzzle_fx_open(const uint8_t *data, uint32_t bytes, const uint16_t *palette
         last = key;
     }
     if (expected != end) return false;
+#endif
     *out = fx;
     return true;
 }

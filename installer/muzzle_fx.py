@@ -182,8 +182,10 @@ def pack_muzzle_fx(atlas, effects, poses):
     nodes = {(row['alias'], row['record']['datum']): row for row in effects['records']}
     guns = {row['weapon']: row for row in poses['bindings']}
     frames, bindings, colors = [], [], Counter()
+    weapon_colors = {}
     for weapon in effects['weapons']:
         identity, alias = weapon['id'], weapon['alias']
+        wcolors = weapon_colors.setdefault(identity, Counter())
         gun = guns.get(identity)
         if not gun or effects['source_cache_sha256'][alias] != gun['cache_sha256']:
             raise inputs.InputError('Muzzle FX and weapon poses require the same verified source cache')
@@ -219,7 +221,7 @@ def pack_muzzle_fx(atlas, effects, poses):
                         cropped = [pixel for row in range(y, bottom) for pixel in pixels[row * WIDTH + x:row * WIDTH + right]]
                         for color, alpha in cropped:
                             if alpha:
-                                colors[color] += alpha
+                                wcolors[color] += alpha
                         key = identity << 16 | pose << 8 | variant << 4 | age
                         frames.append((key, x, y, right - x, bottom - y, cropped))
             bindings.append({'weapon': identity, 'variant': variant, 'effect': effect['path'],
@@ -229,9 +231,17 @@ def pack_muzzle_fx(atlas, effects, poses):
                                  for marker, _, _, part, sequence, _, _ in layers]})
     if not frames or len(frames) > 256:
         raise inputs.InputError('Muzzle FX overlay count exceeds its native bounds')
+    # Equalize per-weapon histogram weights so bright green plasma weapons do not starve warm amber flashes.
+    for wcolors in weapon_colors.values():
+        total = sum(wcolors.values())
+        if not total:
+            continue
+        for color, weight in wcolors.items():
+            colors[color] += max(1, (weight * 10000 + total // 2) // total)
     palette = texturebake._palette(colors, (), 16)
     channels = list(map(texturebake._channels, palette))
-    remap = {word: min(range(len(palette)), key=lambda i: math.dist(channels[i], texturebake._channels(word)))
+    remap = {word: min(range(len(palette)),
+                       key=lambda i: texturebake._chroma_distance(texturebake._channels(word), channels[i]))
              for word in colors}
     directory, payload = bytearray(), bytearray()
     shared = {}
@@ -315,7 +325,7 @@ def bind_palette(packet, textures, sky, *, pink=False, cancelled=lambda: False):
                 for index, background in enumerate(rgb):
                     target = tuple(min(31, a + b) for a, b in zip(light, background))
                     row[index] = min(range(len(rgb)), key=lambda j: (
-                        sum((a - b) ** 2 for a, b in zip(target, rgb[j])), j != index, j))
+                        texturebake._chroma_distance(target, rgb[j]), j != index, j))
             rows[word] = row
         lookup.extend(rows[word])
     if packed:

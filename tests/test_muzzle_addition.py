@@ -201,3 +201,22 @@ class MuzzleAdditionTests(unittest.TestCase):
             muzzle_fx._draw_layer(expired, marker, layer, 1, bytes((150, 80, 0, 255)))
         self.assertEqual(initial.getpixel((0, 0)), (150, 80, 0))
         self.assertEqual(expired.getpixel((0, 0)), (0, 0, 0))
+
+    def test_warm_amber_muzzle_flash_never_snaps_to_emerald_green_palette_entry(self):
+        # Ice Fields-like blue-grey snow background + emerald teleporter green + warm cream/grey slots.
+        snow_bg = 6 | (7 << 5) | (10 << 10)
+        emerald = 3 | (22 << 5) | (5 << 10)
+        warm_mid = 16 | (14 << 5) | (11 << 10)
+        warm_hi = 28 | (24 << 5) | (16 << 10)
+        amber_light = 11 | (8 << 5) | (1 << 10)
+        words = (0, snow_bg, emerald, warm_mid, warm_hi, 0x7fff)
+        colors = (0, amber_light) + (0,) * 14
+        end = 44 + 12 + 2
+        raw = (struct.pack('>4s2I16H', b'MFX3', end + muzzle_fx.BLEND_BYTES, 1, *colors) +
+               struct.pack('>I4BI', 1 << 16, 0, 0, 2, 1, 56) + bytes((0x10, 0x00)) +
+               struct.pack('>4sHBBI', b'ADD2', 0, 80, 56, 0) + bytes(4096))
+        bound = muzzle_fx.bind_palette(raw, texture_palette(words), None)
+        table = bound[-4096:]
+        # Index 1 (snow_bg) + light 1 (amber_light) must NEVER snap to index 2 (emerald green).
+        self.assertNotEqual(table[256 + 1], 2)
+        self.assertIn(table[256 + 1], (3, 4))

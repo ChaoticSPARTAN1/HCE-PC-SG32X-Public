@@ -404,8 +404,6 @@ def bake_sprites(observations, expected_hashes, schemas=None, cancelled=lambda: 
                         raise inputs.InputError(f"Required model sprite source failed: {alias} {binding}: {error}") from error
                     unavailable.append({"kind": kind, "id": identity, "alias": alias, "path": path, "error": str(error)})
                     continue
-                if kind != PICKUP or identity not in (OVERSHIELD_ID, BALL_SPRITE_ID):
-                    palette_sprites.extend(produced)
                 imported = None
                 if kind == VEHICLE and identity == sandbox.BANSHEE_ID:
                     if banshee:
@@ -437,6 +435,8 @@ def bake_sprites(observations, expected_hashes, schemas=None, cancelled=lambda: 
                                   for sprite in produced)
                 if kind == VEHICLE and identity in (1, sandbox.BANSHEE_ID):
                     produced = tuple(_lift_covenant_purple(sp) for sp in produced)
+                if kind != PICKUP or identity not in (OVERSHIELD_ID, BALL_SPRITE_ID):
+                    palette_sprites.extend(produced)
                 sprites.extend(produced)
                 receipts.append({"kind": kind, "id": identity, "alias": alias,
                                  "cache_sha256": expected_hashes[alias], "owner": _source(record), **bound[3],
@@ -481,10 +481,10 @@ def _lift_covenant_purple(sprite):
         r, g, b = raw[i], raw[i + 1], raw[i + 2]
         # Target Covenant purple-violet hull texels (preserve pure black trim & warm metal/orange lights).
         if b >= g and (b > g + 2 or (r >= g and max(r, b) >= 22)) and max(r, g, b) >= 18:
-            lum = (r + g + 2 * b) / 4.0
-            raw[i] = min(255, int(round(lum * 1.95 + 34)))
-            raw[i + 1] = min(255, int(round(lum * 1.15 + 12)))
-            raw[i + 2] = min(255, int(round(lum * 2.55 + 56)))
+            lum = min(1.0, (r + g + 2.0 * b) / 480.0)
+            raw[i] = min(230, int(round(52 + lum * 158)))
+            raw[i + 1] = min(172, int(round(22 + lum * lum * 136)))
+            raw[i + 2] = min(248, int(round(88 + lum * 156)))
     return Sprite(sprite.kind, sprite.identity, sprite.angle, sprite.width, sprite.height,
                   bytes(raw), sprite.dimensions, sprite.armor, sprite.emissive)
 

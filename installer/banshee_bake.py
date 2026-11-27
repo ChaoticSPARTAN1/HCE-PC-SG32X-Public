@@ -63,7 +63,6 @@ def load(folder, expected, cancelled):
             scale = 65536 / cell["px_per_wu"]
             dimensions = tuple(round(value * scale) for value in (right - left, bottom - top,
                                 anchor_x - (left + right) / 2, anchor_y - (top + bottom) / 2))
-            frame.thumbnail((48, 48), Image.Resampling.NEAREST)
             sprites.append(Sprite(VEHICLE, sandbox.BANSHEE_ID, 8 * elevation + direction, frame.width, frame.height,
                                   frame.tobytes(), dimensions))
     receipt = {"kind": "PC Banshee", "manifest_sha256": MANIFEST_SHA256, "sheet_sha256": sheet["sha256"],

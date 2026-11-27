@@ -13,10 +13,11 @@ enum { RULE_HEADER = 36, RULE_WEAPON = 52, RULE_GRENADE = 20, RULE_ENERGY = 8,
        RULE_GRENADE_SOURCE_BYTES = RULE_GRENADE_TIMING + MATCH_GRENADE_MATERIALS * RULE_GRENADE_MATERIAL };
 enum {
     Q16_ONE = 65536, WORLD_LIMIT = 1 << 28,
-    MATCH_JUMP_VEL_Q16 = 8567,
-    MATCH_GRAVITY_Q16 = 659,
-    MATCH_TERMINAL_VEL_Q16 = -32768,
-    MATCH_FALL_SAFE_Q16 = 16500,
+    /* Halo CE cyborg_mp.bipd jump velocity (0.070u/tick) & globals.matg gravity (0.00357u/tick^2). */
+    MATCH_JUMP_VEL_Q16 = 4588,
+    MATCH_GRAVITY_Q16 = 234,
+    MATCH_TERMINAL_VEL_Q16 = -22479,
+    MATCH_FALL_SAFE_Q16 = 9585,
     MATCH_CROUCH_DROP_Q16 = 17695,
     MATCH_FUEL_ROD_GRAVITY_Q16 = 192,
     MATCH_NEEDLE_EXPIRE_TICKS = 3 * MATCH_HZ,
@@ -76,6 +77,7 @@ static uint32_t isqrt32(uint32_t value)
     return result;
 }
 
+#ifndef __sh__
 static bool valid_weapon(const MatchWeaponRule *weapon)
 {
     if ((weapon->flags & ~15u) || !weapon->interval_ticks || !weapon->pellets ||
@@ -93,9 +95,13 @@ static bool valid_weapon(const MatchWeaponRule *weapon)
         (!weapon->heat_limit || !weapon->cool_q16 || weapon->heat_recovery >= weapon->heat_limit)) return false;
     return !weapon->charge_ticks || weapon->charged_step_q16 > 0;
 }
+#endif
 
 static bool valid_rules(const MatchRules *rules)
 {
+#ifdef __sh__
+    return rules && rules->health_q8 && rules->shield_q8 && rules->hit_radius_q16 > 0;
+#else
     unsigned i;
     if (!rules || !rules->health_q8 || !rules->shield_q8 || !rules->shield_restore_q8 ||
         rules->hit_radius_q16 <= 0 || rules->hit_radius_q16 > Q16_ONE ||
@@ -112,6 +118,7 @@ static bool valid_rules(const MatchRules *rules)
             grenade->shield_material >= MATCH_GRENADE_MATERIALS) return false;
     }
     return true;
+#endif
 }
 
 #if defined(__sh__) && defined(__GNUC__)
@@ -124,12 +131,17 @@ bool match_rules_open(const uint8_t *packet, size_t bytes, MatchRules *out)
     if (!packet || !out || bytes < RULE_BASE_BYTES || read32(packet + 8) != bytes ||
         read32(packet + 12) != MATCH_HZ) return false;
     unsigned version = read32(packet + 4);
+#ifdef __sh__
+    if (version != 3 || bytes != RULE_ENERGY_BYTES + 2 * RULE_GRENADE_SOURCE_BYTES ||
+        read32(packet) != 0x474d5233u) return false;
+#else
     if (version == 1) {
         if (bytes != RULE_BASE_BYTES || read32(packet) != 0x474d5231u) return false;
     } else if (version == 2) {
         if (bytes != RULE_ENERGY_BYTES || read32(packet) != 0x474d5232u) return false;
     } else if (version != 3 || bytes != RULE_ENERGY_BYTES + 2 * RULE_GRENADE_SOURCE_BYTES ||
                read32(packet) != 0x474d5233u) return false;
+#endif
     rules.health_q8 = read16(packet + 16);
     rules.shield_q8 = read16(packet + 18);
     rules.shield_delay_ticks = read16(packet + 20);
@@ -1766,6 +1778,18 @@ static bool fire(MatchState *state, unsigned actor_id, MatchInventory *inventory
     }
     if (weapon->flags & MATCH_W_PROJECTILE) {
         p = free_projectile(state);
+        /* Never starve the Flamethrower nozzle stream when pool fills: recycle oldest flame puff. */
+        if (!p && inventory->weapon == MATCH_WEAPON_FLAMETHROWER) {
+            unsigned oldest_age = 0;
+            for (i = 0; i < MATCH_PROJECTILES; ++i) {
+                MatchProjectile *cand = &state->projectiles[i];
+                if (cand->active && !cand->grenade && cand->weapon == MATCH_WEAPON_FLAMETHROWER &&
+                    (!p || cand->age_ticks >= oldest_age)) {
+                    p = cand;
+                    oldest_age = cand->age_ticks;
+                }
+            }
+        }
         if (!p) return false;
     }
     inventory->loaded = (uint16_t)(inventory->loaded - weapon->rounds_per_shot);
@@ -1802,7 +1826,9 @@ static bool fire(MatchState *state, unsigned actor_id, MatchInventory *inventory
     ViewCamera aimed = actor->flight.current;
     int32_t assist_pt[3];
     int32_t reach = charged && weapon->charged_reach_q16 ? weapon->charged_reach_q16 : weapon->reach_q16;
-    if (actor->role == MATCH_HUMAN && (!p || (!charged && inventory->weapon != MATCH_WEAPON_NEEDLER)) &&
+    if (actor->role == MATCH_HUMAN &&
+        (!p || (!charged && inventory->weapon != MATCH_WEAPON_NEEDLER &&
+                inventory->weapon != MATCH_WEAPON_FLAMETHROWER)) &&
         aim_assist_target(state, actor_id, &actor->flight.current, reach, assist_pt) != MATCH_NONE) {
         aim_camera_toward(&actor->flight.current, assist_pt, &aimed);
     }
@@ -1810,11 +1836,28 @@ static bool fire(MatchState *state, unsigned actor_id, MatchInventory *inventory
         int32_t step = charged ? weapon->charged_step_q16 : weapon->step_q16;
         int32_t duration = (reach + step - 1) / step;
         int32_t gravity = (!charged && inventory->weapon == MATCH_WEAPON_FUEL_ROD) ? MATCH_FUEL_ROD_GRAVITY_Q16 : 0;
+        if (!charged && inventory->weapon == MATCH_WEAPON_FLAMETHROWER && duration > 36) duration = 36;
         if (duration > UINT16_MAX) duration = UINT16_MAX;
         launch(p, &aimed, actor_id,
                charged ? MATCH_CHARGED_PROJECTILE : inventory->weapon, step,
                weapon->blast_q16, charged ? weapon->charged_damage_q8 : weapon->damage_q8,
                (uint16_t)duration, 0, gravity);
+        if (!charged && inventory->weapon == MATCH_WEAPON_FLAMETHROWER) {
+            /* Halo PC flamethrower.weapon (0x2020) & flame.projectile (0x70): spawn at 1P nozzle + inherit parent vel. */
+            int32_t nozzle[3], hit[3];
+            for (i = 0; i < 3; ++i) {
+                nozzle[i] = aimed.position[i] + (int32_t)((
+                    (int64_t)aimed.basis[6 + i] * 29491 +
+                    (int64_t)aimed.basis[i] * 5898 -
+                    (int64_t)aimed.basis[3 + i] * 4588) >> 30);
+                p->velocity[i] += actor->move_delta[i];
+            }
+            if (projectile_contact(&state->world, aimed.position, nozzle, hit)) {
+                for (i = 0; i < 3; ++i) p->position[i] = hit[i];
+            } else {
+                for (i = 0; i < 3; ++i) p->position[i] = nozzle[i];
+            }
+        }
         return true;
     }
     uint16_t spread = actor->zoom_level ? (uint16_t)(weapon->spread_q16 >> 1) : weapon->spread_q16;
@@ -2460,7 +2503,7 @@ static void bot_move_to(MatchState *state, MatchActor *bot, const int32_t goal[3
     if (!blocked_goal && !bot->bot_escape) {
         int64_t side = horizontal_dot(camera, goal, 0), forward = horizontal_dot(camera, goal, 6);
         move->yaw = forward || side ? bot_yaw(forward, side) : 0;
-        move->forward = forward > 0 && (forward >> 2) >= side && (forward >> 2) >= -side;
+        move->forward = forward > 0 && forward >= side && forward >= -side;
     } else {
         /* Throttle escape sightline check to every 8 ticks on an orthogonal phase. */
         if (((state->tick + actor_id) & 7u) == 6u)
@@ -2595,7 +2638,7 @@ static MatchCommand bot_command(MatchState *state, unsigned actor_id, bool move_
     /* Short pursuit memory ONLY via clear waypoints/doorways: NEVER aim or fire through walls. */
     if (target != MATCH_NONE) {
         bot->bot_target = (uint8_t)target;
-        bot->bot_seen_ticks = 24;
+        bot->bot_seen_ticks = 60;
     } else if (bot->bot_seen_ticks && bot->bot_target < MATCH_ACTORS && state->actors[bot->bot_target].alive &&
                !(match_is_team(&state->config) && team == state->config.teams[bot->bot_target])) {
         --bot->bot_seen_ticks;
@@ -2616,12 +2659,15 @@ static MatchCommand bot_command(MatchState *state, unsigned actor_id, bool move_
         bot->bot_waypoint = MATCH_MAX_SPAWNS;
         bot->bot_escape = 0;
         command.move.yaw = bot_yaw(forward, side);
+        bool aimed_pitch = true;
         if (forward > 0) {
             int64_t above = horizontal_dot(camera, center, 3) +
                 (((int64_t)camera->basis[5] * (center[2] - camera->position[2])) >> 30);
             int32_t tolerance = state->rules->hit_half_height_q16 >> 1;
             if (above > tolerance) command.move.pitch = 1;
             else if (above < -tolerance) command.move.pitch = -1;
+            aimed_pitch = above <= state->rules->hit_half_height_q16 &&
+                          above >= -state->rules->hit_half_height_q16;
         }
         uint32_t range = (uint32_t)weapon->reach_q16 >> 8;
         bool in_range = nearest <= (uint64_t)range * range;
@@ -2645,8 +2691,8 @@ static MatchCommand bot_command(MatchState *state, unsigned actor_id, bool move_
             } else --bot->bot_strafe_ticks;
             command.move.strafe = bot->bot_side;
             if (bot->grounded && (random_word(state) & 63u) == 0) command.pressed |= MATCH_JUMP;
-            bool aimed_yaw = !command.move.yaw || (side <= (forward >> 4) && side >= -(forward >> 4));
-            if (aimed_yaw && !command.move.pitch) {
+            bool aimed_yaw = !command.move.yaw || (side <= (forward >> 3) && side >= -(forward >> 3));
+            if (aimed_yaw && aimed_pitch) {
                 if (!inventory->cooldown && !inventory->reload && !inventory->overheated) {
                     if (explosive && (forward < weapon->blast_q16 || !bot_muzzle_clear(state, camera, 81920))) {
                         const MatchInventory *other = &bot->inventory[bot->equipped ^ 1u];
@@ -2723,13 +2769,36 @@ static MatchCommand bot_command(MatchState *state, unsigned actor_id, bool move_
     /* When patrolling with no visible target or objective, roam map spawn waypoints! */
     if (!move_skipped) {
         if (!goal && target == MATCH_NONE && state->world.spawn_count > 1) {
-            unsigned step_wp = state->world.spawn_count > 4u
-                               ? 1u + ((actor_id + (state->tick >> 6)) % (state->world.spawn_count - 1u))
-                               : 1u;
-            unsigned patrol = (bot->bot_previous_waypoint + step_wp) % state->world.spawn_count;
-            goal = state->world.spawns[patrol].position;
+            /* Zero-BSP-sweep enemy-seeking patrol: pick spawn waypoint nearest closest alive enemy. */
+            const int32_t *seek = NULL;
+            uint64_t best_e = UINT64_MAX;
+            for (i = 0; i < MATCH_ACTORS; ++i) {
+                const MatchActor *other = &state->actors[i];
+                if (i == actor_id || !other->alive ||
+                    (match_is_team(&state->config) && team == state->config.teams[i]))
+                    continue;
+                uint64_t d = distance_squared(camera->position, other->flight.current.position);
+                if (d < best_e) { best_e = d; seek = other->flight.current.position; }
+            }
+            if (bot->bot_waypoint < state->world.spawn_count) {
+                goal_wp = bot->bot_waypoint;
+            } else if (seek) {
+                unsigned step_s = state->world.spawn_count > 24u ? 3u : 1u;
+                uint64_t best_w = UINT64_MAX;
+                goal_wp = (bot->bot_previous_waypoint + 1u) % state->world.spawn_count;
+                for (i = (state->tick + actor_id) % step_s; i < state->world.spawn_count; i += step_s) {
+                    if (i == bot->bot_previous_waypoint) continue;
+                    uint64_t dw = distance_squared(state->world.spawns[i].position, seek);
+                    if (dw < best_w) { best_w = dw; goal_wp = i; }
+                }
+            } else {
+                unsigned step_wp = state->world.spawn_count > 4u
+                                   ? 1u + ((actor_id + (state->tick >> 6)) % (state->world.spawn_count - 1u))
+                                   : 1u;
+                goal_wp = (bot->bot_previous_waypoint + step_wp) % state->world.spawn_count;
+            }
+            goal = state->world.spawns[goal_wp].position;
             goal_is_waypoint = true;
-            goal_wp = patrol;
         }
         if (goal) {
             bot_move_to(state, bot, goal, &command.move, goal_is_waypoint, goal_wp);
@@ -3162,6 +3231,7 @@ void match_step_serviced(MatchState *state, const MatchCommand commands[MATCH_AC
     for (i = 0; i < MATCH_ACTORS; ++i) {
         MatchActor *actor = &state->actors[i];
         ViewerFlightState next;
+        actor->move_delta[0] = actor->move_delta[1] = actor->move_delta[2] = 0;
         if (service) service(context);
         if (!actor->alive) continue;
         if (state->world.vehicle_step) {
@@ -3204,6 +3274,9 @@ void match_step_serviced(MatchState *state, const MatchCommand commands[MATCH_AC
                                         (int64_t)(next.current.position[1] - before[1]) * fwd[1]) >> 30;
                         forward_progress = prog >= 1536;
                     }
+                    actor->move_delta[0] = next.current.position[0] - before[0];
+                    actor->move_delta[1] = next.current.position[1] - before[1];
+                    actor->move_delta[2] = next.current.position[2] - before[2];
                     actor->flight = next;
                 }
                 bot_motion_result(actor, command, moved, forward_progress);

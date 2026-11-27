@@ -142,7 +142,7 @@ def bind_palette(packet, textures, sky, *, pink=False, cancelled=lambda: False):
                             for index, background in enumerate(rgb):
                                 target = tuple(min(31, a + b) for a, b in zip(light, background))
                                 row[index] = min(range(len(rgb)), key=lambda j: (
-                                    sum((a - b) ** 2 for a, b in zip(target, rgb[j])), j != index, j))
+                                    texturebake._chroma_distance(target, rgb[j]), j != index, j))
                         rows.extend(row)
                     signature = muzzle_fx.palette_hash(struct.unpack('>16H', source) + tuple(words))
                     tables[source] = b'ADD1' + struct.pack('>I', signature) + rows

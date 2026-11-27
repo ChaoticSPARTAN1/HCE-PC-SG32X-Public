@@ -344,6 +344,22 @@ def _channels(word):
     return word & 31, (word >> 5) & 31, (word >> 10) & 31
 
 
+def _chroma_distance(target, candidate):
+    """Hue-preserving RGB555 distance that prevents non-green flashes snapping to green slots."""
+    tr, tg, tb = target
+    cr, cg, cb = candidate
+    dr, dg, db = tr - cr, tg - cg, tb - cb
+    base = dr * dr + dg * dg + db * db
+    d_rg = (tr - tg) - (cr - cg)
+    d_gb = (tg - tb) - (cg - cb)
+    d_rb = (tr - tb) - (cr - cb)
+    dist = base + ((d_rg * d_rg + d_gb * d_gb + d_rb * d_rb) >> 1)
+    if not (tg > tr and tg > tb) and cg > cr + 2 and cg > cb + 2 and cg > tg + 2:
+        excess = cg - max(cr, cb)
+        dist += 1200 + excess * excess * 80
+    return dist
+
+
 def _palette(histogram, fixed_words, budget):
     fixed = sorted(set(fixed_words))
     if len(fixed) + 1 > budget:

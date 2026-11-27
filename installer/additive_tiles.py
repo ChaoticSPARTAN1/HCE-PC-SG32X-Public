@@ -33,7 +33,7 @@ def bake(tiles, palette, limit=16, cancelled=lambda: False):
     basis = tuple(map(texturebake._channels, colors))
 
     def distance(a, b):
-        return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2
+        return texturebake._chroma_distance(a, b)
 
     # Keep black texels transparent, even when several palette entries share a word.
     indices = {0: 0}

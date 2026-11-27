@@ -756,3 +756,41 @@ void world_weapon_fx_draw_1p_overheat_vent(volatile uint8_t *color, unsigned str
                             !overheated, hot_color, vapor_color, dim_color, noise_16x16);
     }
 }
+
+void world_weapon_fx_draw_1p_flame_jet(volatile uint8_t *color, unsigned stride,
+                                       unsigned wh_packed, int origin_x, int origin_y,
+                                       unsigned wwh_packed, unsigned anim, uint32_t colors_rgb)
+{
+    unsigned width = wh_packed >> 16, height = wh_packed & 0xffffu;
+    unsigned ww = wwh_packed >> 16, wh = wwh_packed & 0xffffu;
+    unsigned shot_age = anim & 3u, tick = anim >> 2;
+    uint8_t core = (uint8_t)colors_rgb, mid = (uint8_t)(colors_rgb >> 8), edge = (uint8_t)(colors_rgb >> 16);
+    if (!color || !width || !height || !ww || !wh || width > stride || !mid) return;
+    int s = ww >= 240u ? 4 : (ww >= 120u ? 2 : 1);
+    int nx0 = origin_x + (int)((ww * 76u) >> 7);
+    int ny0 = origin_y + (int)((wh * 69u) >> 7);
+    int dx_tot = origin_x + (int)(ww >> 1) - nx0;
+    int dy_tot = origin_y + (int)(wh >> 1) - ny0;
+    for (int step = 0; step < 4; ++step) {
+        int j = ((int)((tick * 3u + (unsigned)step * 5u) & 3u) - 1) * s;
+        int cx = nx0 + ((dx_tot * step) >> 2) + (j >> 1);
+        int cy = ny0 + ((dy_tot * step) >> 2);
+        int r = (step + 2) * s - ((int)shot_age * s >> 1);
+        if (r < s) r = s;
+        int r2 = r * r;
+        for (int dy = -r; dy <= r; ++dy) {
+            int y = cy + dy;
+            if ((unsigned)y >= height) continue;
+            volatile uint8_t *dst = color + (unsigned)y * stride;
+            int dy2 = dy * dy;
+            for (int dx = -r; dx <= r; ++dx) {
+                int x = cx + dx;
+                int d2 = dx * dx + dy2;
+                if ((unsigned)x >= width || d2 > r2) continue;
+                if (d2 * 3 > r2 * 2 && (((x ^ y ^ (int)tick) & 1) != 0)) continue;
+                dst[x] = (d2 * 3 <= r2 && step < 2 && core) ? core
+                         : (d2 * 2 > r2 && edge) ? edge : mid;
+            }
+        }
+    }
+}

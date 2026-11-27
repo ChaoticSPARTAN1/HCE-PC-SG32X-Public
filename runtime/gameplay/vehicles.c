@@ -15,7 +15,8 @@ enum {
     TURRET_PITCH_MIN = -0x12000000,
     TURRET_PITCH_MAX = 0x1c000000,
     TURRET_YAW_MIN = 0x02600000u,
-    GROUND_STEP_UP_Q16 = Q16 / 2,
+    GROUND_STEP_UP_Q16 = 20480,
+    GROUND_SLOPE_COS_Q30 = 759250125,
     GROUND_DROP_STEP_Q16 = Q16 / 4,
     GROUND_FALL_STEP_Q16 = Q16 / 6
 };
@@ -41,6 +42,7 @@ static bool bounded(const int32_t position[3])
     return true;
 }
 
+#ifndef __sh__
 static bool secondary_valid(const uint8_t *p)
 {
     if (!word(p) || !word(p + 2) || word(p + 8) > word(p + 4) || word(p + 12) > word(p + 4) ||
@@ -55,18 +57,25 @@ static bool secondary_valid(const uint8_t *p)
     }
     return true;
 }
+#endif
 
 bool game_vehicle_rules_open(const uint8_t *packet, size_t bytes, GameVehicleRule out[GAME_VEHICLE_TYPES])
 {
     unsigned i, j, stride;
     if (!packet || !out || bytes < VEHICLE_HEADER || dword(packet + 8) != bytes ||
         dword(packet + 12) != GAME_VEHICLE_TYPES) return false;
+#ifdef __sh__
+    bool secondary = true, modern = true;
+    if (dword(packet) != 0x47565233u || dword(packet + 4) != 3) return false;
+#else
     bool secondary = dword(packet) == 0x47565233u && dword(packet + 4) == 3;
     bool modern = secondary || (dword(packet) == 0x47565232u && dword(packet + 4) == 2);
     if (!modern && (dword(packet) != 0x47565231u || dword(packet + 4) != 1)) return false;
+#endif
     stride = modern ? VEHICLE_RULE_V2_ROW : VEHICLE_RULE_V1_ROW;
     unsigned fixed = VEHICLE_HEADER + GAME_VEHICLE_TYPES * stride;
     if (bytes != fixed + (secondary ? VEHICLE_SECONDARIES * VEHICLE_SECONDARY_ROW : 0)) return false;
+#ifndef __sh__
     if (secondary) for (i = 0; i < VEHICLE_SECONDARIES; ++i)
         if (!secondary_valid(packet + fixed + i * VEHICLE_SECONDARY_ROW)) return false;
     for (i = 0; i < GAME_VEHICLE_TYPES; ++i) {
@@ -95,6 +104,7 @@ bool game_vehicle_rules_open(const uint8_t *packet, size_t bytes, GameVehicleRul
             }
         }
     }
+#endif
     for (i = 0; i < GAME_VEHICLE_TYPES; ++i) {
         const uint8_t *row = packet + VEHICLE_HEADER + i * stride;
         GameVehicleRule *rule = &out[i];
@@ -230,7 +240,7 @@ static const ChaseSpec CHASE_SPECS[6] = {
     {45875, 180224, 44564}, /* 0: Warthog / R-Hog driver: pivot 0.70u, back 2.75u, up 0.68u */
     {29491, 180224, 44564}, /* 1: Ghost: pivot 0.45u, back 2.75u, up 0.68u */
     {65536, 268698, 68813}, /* 2: Scorpion: pivot 1.00u, back 4.10u, up 1.05u */
-    {55706, 212992, 78643}, /* 3: Banshee: pivot 0.85u, back 3.25u, up 1.20u */
+    {52429, 245760, 49152}, /* 3: Banshee: pivot 0.80u, back 3.75u, up 0.75u */
     {47841, 140902, 31457}, /* 4: Shade Turret: pivot 0.73u, back 2.15u, up 0.48u */
     {53084, 147456, 40632}, /* 5: Warthog / R-Hog gunner: pivot 0.81u, back 2.25u, up 0.62u */
 };
@@ -529,6 +539,41 @@ static int32_t ground_clearance_q16(uint8_t kind)
     return 9830;                                     /* 0.150u wheel clearance */
 }
 
+static VEH_NOINLINE bool move_ground_vehicle_probe(const GameVehicle *v, const MatchState *match,
+                                                   const int32_t probe[3], int32_t waist_z,
+                                                   int32_t *out_z, bool *out_hit)
+{
+    *out_hit = false;
+    *out_z = v->position[2];
+    if (!match->world.grenade_contact && !match->world.projectile_contact) return true;
+    int32_t probe_end[3] = {probe[0], probe[1], probe[2] - waist_z - Q16};
+    if (!bounded(probe_end)) return false;
+    int32_t hit_z;
+    int32_t nz_q30 = INT32_C(1073741824);
+    if (match->world.grenade_contact) {
+        MatchGrenadeContact gc = {{0}, {0, 0, INT32_C(1073741824)}, UINT8_MAX};
+        if (!match->world.grenade_contact(match->world.context, probe, probe_end, &gc)) return true;
+        hit_z = gc.position[2];
+        nz_q30 = gc.normal_q30[2];
+    } else {
+#ifndef __sh__
+        int32_t hit[3];
+        if (!match->world.projectile_contact(match->world.context, probe, probe_end, hit)) return true;
+        hit_z = hit[2];
+#else
+        return true;
+#endif
+    }
+    *out_hit = true;
+    int32_t target_z = hit_z + ground_clearance_q16(v->kind);
+    /* Halo CE warthog/ghost/scorpion.phys: reject climbing slopes steeper than 45 deg or sheer ledges. */
+    if (target_z > v->position[2] + 1024 &&
+        (nz_q30 < GROUND_SLOPE_COS_Q30 || hit_z > v->position[2] + 16384))
+        return false;
+    *out_z = target_z;
+    return true;
+}
+
 static VEH_NOINLINE bool move_ground_vehicle(GameVehicle *v, const GameVehicleRule *rule,
                                 const GameVehicleSeat *seat, MatchState *match,
                                 int32_t dx, int32_t dy)
@@ -538,31 +583,24 @@ static VEH_NOINLINE bool move_ground_vehicle(GameVehicle *v, const GameVehicleRu
     if (waist_z > 81920) waist_z = 81920; /* <= 1.25u */
     int32_t start[3] = {v->position[0], v->position[1], v->position[2] + waist_z};
     int32_t moved[3] = {start[0] + dx, start[1] + dy, start[2]};
+    int32_t target_z = v->position[2];
+    bool has_ground = false;
     bool ok = false;
     bool slid = false;
 
-    /* 1. Direct horizontal move (also verify slight bumper lookahead on real maps to wall-slide early). */
-    if (bounded(moved) && !match->world.blocked(match->world.context, start, moved)) {
-        int32_t look[3] = {moved[0] + dx, moved[1] + dy, moved[2]};
-        if (!match->world.projectile_contact || !bounded(look) ||
-            !match->world.blocked(match->world.context, moved, look)) {
-            ok = true;
-        } else {
-            /* Approaching a slope or wall: check if a gentle step-up clears it, else allow up to wall. */
-            int32_t l0[3] = {start[0], start[1], start[2] + GROUND_STEP_UP_Q16};
-            int32_t l1[3] = {look[0], look[1], look[2] + GROUND_STEP_UP_Q16};
-            if (bounded(l1) && !match->world.blocked(match->world.context, l0, l1)) {
-                ok = true;
-            }
-        }
+    /* 1. Direct horizontal move with drivable-slope ground probe (rejects >45 deg cliffs). */
+    if (bounded(moved) && !match->world.blocked(match->world.context, start, moved) &&
+        move_ground_vehicle_probe(v, match, moved, waist_z, &target_z, &has_ground)) {
+        ok = true;
     }
 
-    /* 2. Ramp / hillside step-up (0.50u) so gentle Blood Gulch / Death Island hills never dead-stop. */
+    /* 2. Gentle ramp / hillside step-up (<= 0.3125u and <= 45 deg slope). */
     if (!ok) {
         int32_t l0[3] = {start[0], start[1], start[2] + GROUND_STEP_UP_Q16};
         int32_t l1[3] = {start[0] + dx, start[1] + dy, l0[2]};
         if (bounded(l1) && !match->world.blocked(match->world.context, start, l0) &&
-            !match->world.blocked(match->world.context, l0, l1)) {
+            !match->world.blocked(match->world.context, l0, l1) &&
+            move_ground_vehicle_probe(v, match, l1, waist_z, &target_z, &has_ground)) {
             moved[0] = l1[0];
             moved[1] = l1[1];
             moved[2] = l1[2];
@@ -585,7 +623,8 @@ static VEH_NOINLINE bool move_ground_vehicle(GameVehicle *v, const GameVehicleRu
         for (unsigned t = 0; t < 2; ++t) {
             if (!tries[t][0] && !tries[t][1]) continue;
             int32_t cand[3] = {start[0] + tries[t][0], start[1] + tries[t][1], start[2]};
-            if (bounded(cand) && !match->world.blocked(match->world.context, start, cand)) {
+            if (bounded(cand) && !match->world.blocked(match->world.context, start, cand) &&
+                move_ground_vehicle_probe(v, match, cand, waist_z, &target_z, &has_ground)) {
                 moved[0] = cand[0];
                 moved[1] = cand[1];
                 moved[2] = cand[2];
@@ -593,18 +632,6 @@ static VEH_NOINLINE bool move_ground_vehicle(GameVehicle *v, const GameVehicleRu
                 slid = true;
                 break;
             }
-        }
-    }
-
-    /* 4. Final fallback: allow exact direct step if lookahead was merely close to an obstacle. */
-    if (!ok) {
-        int32_t direct[3] = {start[0] + dx, start[1] + dy, start[2]};
-        if (bounded(direct) && !match->world.blocked(match->world.context, start, direct)) {
-            moved[0] = direct[0];
-            moved[1] = direct[1];
-            moved[2] = direct[2];
-            ok = true;
-            slid = true;
         }
     }
 
@@ -621,25 +648,17 @@ static VEH_NOINLINE bool move_ground_vehicle(GameVehicle *v, const GameVehicleRu
         v->strafe_q16 -= v->strafe_q16 >> 3;
     }
 
-    /* 5. Settle cleanly onto terrain height when world ground contact queries are available. */
-    if (match->world.projectile_contact) {
-        int32_t probe_end[3] = {moved[0], moved[1], moved[2] - waist_z - Q16};
-        int32_t hit[3];
-        if (bounded(probe_end) &&
-            match->world.projectile_contact(match->world.context, moved, probe_end, hit)) {
-            int32_t target_z = hit[2] + ground_clearance_q16(v->kind);
-            if (target_z > v->position[2] + GROUND_STEP_UP_Q16)
-                target_z = v->position[2] + GROUND_STEP_UP_Q16;
-            if (target_z >= v->position[2]) {
-                v->position[2] = target_z;
-            } else {
-                v->position[2] = approach(v->position[2], target_z, GROUND_DROP_STEP_Q16);
-            }
+    /* 4. Settle cleanly onto terrain height using the validated probe result. */
+    if (has_ground) {
+        if (target_z >= v->position[2]) {
+            v->position[2] = target_z;
         } else {
-            int32_t fall[3] = {v->position[0], v->position[1], v->position[2] - GROUND_FALL_STEP_Q16};
-            if (bounded(fall) && !match->world.blocked(match->world.context, moved, fall))
-                v->position[2] = fall[2];
+            v->position[2] = approach(v->position[2], target_z, GROUND_DROP_STEP_Q16);
         }
+    } else if (match->world.grenade_contact || match->world.projectile_contact) {
+        int32_t fall[3] = {v->position[0], v->position[1], v->position[2] - GROUND_FALL_STEP_Q16};
+        if (bounded(fall) && !match->world.blocked(match->world.context, moved, fall))
+            v->position[2] = fall[2];
     }
     (void)rule;
     return true;

@@ -83,4 +83,9 @@ void world_weapon_fx_draw_1p_overheat_vent(volatile uint8_t *color, unsigned str
                                            uint8_t hot_color, uint8_t vapor_color, uint8_t dim_color,
                                            const uint8_t *noise_16x16);
 
+/* Anchored 1P Flamethrower nozzle flame jet so flames always originate cleanly from the nozzle tip. */
+void world_weapon_fx_draw_1p_flame_jet(volatile uint8_t *color, unsigned stride,
+                                       unsigned wh_packed, int origin_x, int origin_y,
+                                       unsigned wwh_packed, unsigned anim, uint32_t colors_rgb);
+
 #endif

@@ -239,6 +239,10 @@ static bool try_step_incline(const GameMotion *motion, const int32_t start[3],
     if (!sweep_crouch(motion, moved, settle, crouched, &dn_hit)) return false;
     if (dn_hit.blocked) {
         if (dn_hit.initial_overlap) return false;
+        /* Halo CE cyborg_mp.bipd max walkable slope: cos(45 deg) = 759250125 in Q30. */
+        int32_t dn_norm[3] = {0, 0, INT32_C(1073741824)};
+        (void)nav_collision_material(motion->tree, &dn_hit, dn_norm);
+        if (dn_norm[2] < 759250125) return false;
         int32_t drop = (int32_t)(((uint64_t)(uint32_t)(lift + 2048) * dn_hit.fraction_q16) >> 16);
         if (drop > SKIN_Q16) moved[2] -= drop - SKIN_Q16;
     } else {
@@ -288,6 +292,9 @@ bool game_motion_move_crouched(void *context, ViewerFlightState *flight,
     uint32_t step_time = motion->step_time_q16;
     if (motion->active_angular_turn32 == 1u) {
         if (step_time <= 32768u) step_time <<= 1;
+        /* Responsive bot turn speed (~112 deg/s) so staggered bots snap onto enemies cleanly. */
+        rates.angular_turn32_per_second +=
+            rates.angular_turn32_per_second + (rates.angular_turn32_per_second >> 1);
     } else if (motion->active_angular_turn32) {
         rates.angular_turn32_per_second = motion->active_angular_turn32;
     }
@@ -313,11 +320,10 @@ bool game_motion_move_crouched(void *context, ViewerFlightState *flight,
                 int32_t normal_q30[3] = {0, 0, 0};
                 uint8_t mat = nav_collision_material(motion->tree, &hit, normal_q30);
                 /* Check hit plane normal FIRST (zero extra BSP sweeps!):
-                   - Sloped incline (nz > 0.20): 1 lifted step-up (24576 = 0.375u, half-lift on low ceiling).
-                   - Vertical face (nz <= 0.20): glancing wall hits slide along tangent in 1 sweep;
-                     head-on stair risers / doorway sills try step-up FIRST so zero-length slides
-                     never snag on stairs or curbs! */
-                bool tried_step = hit.initial_overlap || (mat != UINT8_MAX && normal_q30[2] > 214748365);
+                   - Walkable incline (nz >= cos(45 deg)): 1 lifted step-up (24576 = 0.375u).
+                   - Steep face (nz < cos(45 deg)): glancing wall hits slide along tangent;
+                     head-on stair risers fall through to try_step_incline (which verifies flat tread). */
+                bool tried_step = hit.initial_overlap || normal_q30[2] >= 759250125;
                 if (tried_step &&
                     try_step_incline(motion, orig, view.position, 24576, crouched, resolved)) {
                     next.current.position[0] = resolved[0];
@@ -445,7 +451,8 @@ static bool sweep_crouch(const GameMotion *motion, const int32_t start[3], const
 bool game_motion_vertical(void *context, int32_t position[3], int32_t *vz_q16,
                           bool jump, bool crouched, uint8_t *grounded, int32_t *land_speed_q16)
 {
-    enum { JUMP_VEL_Q16 = 8567, GRAVITY_Q16 = 659, TERMINAL_VEL_Q16 = -32768,
+    /* Halo CE cyborg_mp.bipd jump velocity (0.070u/tick) & globals.matg gravity (0.00357u/tick^2). */
+    enum { JUMP_VEL_Q16 = 4588, GRAVITY_Q16 = 234, TERMINAL_VEL_Q16 = -22479,
            FLOOR_PROBE_Q16 = 512, FLOOR_SNAP_Q16 = 16384 };
     const GameMotion *motion = context;
     NavCollisionHit hit;

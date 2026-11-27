@@ -1689,7 +1689,7 @@ static void draw_sprites(Game *g, const SpritePass *pass, GameUiWaypoint *waypoi
     for (unsigned i = 0; i < grenades->bolt_count; ++i) {
         const BoltFrame *b = &grenades->bolts[i];
         if (!prop_in_cone(&cone, b->position, 393216)) continue;
-        const int32_t *tail = b->age_ticks ? b->tail : NULL;
+        const int32_t *tail = (b->age_ticks || b->weapon == MATCH_WEAPON_FLAMETHROWER) ? b->tail : NULL;
         if (b->weapon == MATCH_WEAPON_ROCKET ||
             b->weapon == MATCH_MOUNTED_PROJECTILE_BASE + GAME_VEHICLE_ROCKET_HOG) {
             fx_vis |= world_weapon_fx_draw_rocket(
@@ -1710,7 +1710,8 @@ static void draw_sprites(Game *g, const SpritePass *pass, GameUiWaypoint *waypoi
                 rad = b->weapon == MATCH_CHARGED_PROJECTILE ? 11469u : 13107u;
                 mid = tr = g->orb_green;
             } else if (b->weapon == MATCH_WEAPON_FLAMETHROWER) {
-                rad = 16384u;
+                unsigned age_c = b->age_ticks > 20u ? 20u : b->age_ticks;
+                rad = 6554u + age_c * 594u;
                 tr = g->blood_bright;
             } else {
                 core = g->shield_ink[2];
@@ -2024,6 +2025,16 @@ static void draw_weapon(Game *g, unsigned port, unsigned occupied_vehicle, const
         muzzle_pose = 16u; /* Avoid top-edge ry=0 clip from overheated pose on the triggering shot. */
     unsigned orb_charge = (hud->charge > 0 && hud->weapon == MATCH_WEAPON_PLASMA_PISTOL) ? hud->charge : 0u;
 
+    /* Anchored 1P Flamethrower nozzle flame jet sorted BEHIND the barrel/nozzle tip. */
+    if (hud->weapon == MATCH_WEAPON_FLAMETHROWER && shot_age <= 3u && actor->alive &&
+        actor->vehicle == MATCH_NONE && current->fired && current->weapon == hud->weapon &&
+        !hud->overheated) {
+        world_weapon_fx_draw_1p_flame_jet(
+            colors, stride, (width << 16) | height, fx_left, dy, (weapon_width << 16) | fx_h,
+            (g->match.tick << 2) | (shot_age & 3u),
+            (uint32_t)g->overshield_ink[2] | ((uint32_t)g->ember_orange << 8) | ((uint32_t)g->blood_bright << 16));
+        g->muzzle_visible = 1;
+    }
     /* Depth-sort 1P muzzle flash BEHIND the weapon barrel/receiver so flashes burst cleanly out from the muzzle tip! */
     if (shot_age < MUZZLE_FX_TICKS && actor->alive && actor->vehicle == MATCH_NONE && current->fired &&
         current->weapon == hud->weapon && current->shot_started == weapon_frame->shot_started &&
@@ -2186,9 +2197,10 @@ static void snapshot_world_state(Game *g, const GameUi *ui, unsigned views, cons
                 (uint8_t)(p->remaining_ticks > 255u ? 255u : p->remaining_ticks)};
         } else {
             BoltFrame *bf = &grenades->bolts[grenades->bolt_count++];
+            int32_t tail_mul = p->weapon == MATCH_WEAPON_FLAMETHROWER ? 2 : 1;
             for (unsigned k = 0; k < 3u; ++k) {
                 bf->position[k] = p->position[k];
-                bf->tail[k] = p->position[k] - p->velocity[k];
+                bf->tail[k] = p->position[k] - p->velocity[k] * tail_mul;
             }
             bf->weapon = p->weapon;
             bf->age_ticks = (uint8_t)(p->age_ticks > 255u ? 255u : p->age_ticks);
