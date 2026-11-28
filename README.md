@@ -9,6 +9,8 @@ Development source for the GUI installer, converters, 32X runtime, diagnostics a
 Both original 6-button and 3-button Genesis / Mega Drive controllers are supported, with three-button-first controls and an adaptive radial menu.
 
 ### 6-Button Controller Guide
+
+Current bindings: **C** is the movement/look modifier (C + left/right strafes; C + up/down looks vertically). **Z** performs melee, and **C + Z** throws a grenade. Tap **Start** or **Mode** to open the radial menu; hold **Start** to pause.
 ![Halo CE 32X 6-Button Controller Guide](media/halo-ce-32x-controller-guide-6button.png)
 
 ### 3-Button Controller Guide

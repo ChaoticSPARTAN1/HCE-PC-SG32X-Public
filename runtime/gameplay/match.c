@@ -420,6 +420,7 @@ static bool spawn_actor(MatchState *state, unsigned actor_id)
     actor->fall_peak_z = actor->flight.current.position[2];
     actor->jump_floor_z = actor->flight.current.position[2];
     actor->grounded = 1;
+    actor->ground_probe_pending = 1;
     actor->crouched = 0;
     actor->zoom_level = 0;
     actor->camo_ticks = 0;
@@ -2152,6 +2153,7 @@ static void nudge_toward_xy(const MatchState *state, unsigned actor_id, int32_t 
         if (overlapping_actor(state, actor_id, dest) != MATCH_NONE) continue;
         pos[0] = dest[0];
         pos[1] = dest[1];
+        actor->ground_probe_pending = 1;
         return;
     }
 }
@@ -2933,6 +2935,7 @@ static void teleport_actor(MatchState *state, unsigned id, unsigned block_ticks[
         if (viewer_flight_initialize(&exit, &next) != VIEWER_FLIGHT_OK) return;
     }
     actor->flight = next;
+    actor->ground_probe_pending = 1;
     actor->vz_q16 = 0;
     actor->fall_peak_z = actor->flight.current.position[2];
     if (portals->authored) {
@@ -3046,7 +3049,7 @@ static void apply_fall_damage(MatchState *state, unsigned actor_id, int32_t land
 }
 
 static void step_vertical_physics(MatchState *state, unsigned actor_id, bool jump_req,
-                                  bool crouch_toggle, bool moved_horiz)
+                                  bool crouch_toggle, bool moved)
 {
     MatchActor *actor = &state->actors[actor_id];
     int32_t *pos = actor->flight.current.position;
@@ -3072,13 +3075,14 @@ static void step_vertical_physics(MatchState *state, unsigned actor_id, bool jum
     if (do_jump) actor->jump_buf = 0;
     int32_t land_speed = 0;
     if (state->world.vertical_step) {
+        if (moved) actor->ground_probe_pending = 1;
         /* Always settle on tick 1; thereafter skip redundant downward capsule sweeps
            while resting on static ground and pace walk drop probes to 10 Hz. */
         if (state->tick > 1u && actor->grounded && actor->vz_q16 == 0 && !do_jump && !crouch_toggle) {
             bool skip_probe = (((state->tick + actor_id) & (actor->role == MATCH_BOT ? 3u : 1u)) != 0u);
-            if (!moved_horiz || skip_probe) return;
+            if (!actor->ground_probe_pending || skip_probe) return;
         }
-        state->world.vertical_step(state->world.context, pos, &actor->vz_q16,
+        actor->ground_probe_pending = !state->world.vertical_step(state->world.context, pos, &actor->vz_q16,
                                    do_jump, actor->crouched != 0,
                                    &actor->grounded, &land_speed);
         if (land_speed > 0) apply_fall_damage(state, actor_id, land_speed);
@@ -3241,6 +3245,7 @@ void match_step_serviced(MatchState *state, const MatchCommand commands[MATCH_AC
                 actor->zoom_level = 0;
                 actor->vz_q16 = 0;
                 actor->grounded = 1;
+                actor->ground_probe_pending = 1;
             }
         }
         if (!(vehicle_flags[i] & MATCH_VEHICLE_MOVE)) {
@@ -3395,7 +3400,8 @@ void match_step_serviced(MatchState *state, const MatchCommand commands[MATCH_AC
             bool jump_req = actor->role == MATCH_HUMAN ? (actor->jump_buf != 0)
                                                        : (!picked_up[i] && ((applied[i].pressed & MATCH_JUMP) != 0));
             bool crouch_toggle = (applied[i].pressed & MATCH_CROUCH) != 0;
-            step_vertical_physics(state, i, jump_req, crouch_toggle, (moved_actors[i] & 1u) != 0u);
+            step_vertical_physics(state, i, jump_req, crouch_toggle,
+                                  (moved_actors[i] & 1u) != 0u || actor->move_delta[2] != 0);
         }
         if (!actor->alive) continue;
         if (actor->fire_buf) --actor->fire_buf;

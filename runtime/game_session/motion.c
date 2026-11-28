@@ -278,6 +278,27 @@ static bool try_wall_slide(const GameMotion *motion, const int32_t base[3],
     return false;
 }
 
+/* Divide the inward dot magnitude by the squared horizontal normal.
+   Only a small quotient is needed for one movement tick. */
+static __attribute__((noinline)) uint32_t slide_coefficient(uint64_t magnitude, uint32_t norm)
+{
+    uint64_t divisor = norm;
+    uint32_t bit = 1, quotient = 0;
+    while (divisor < magnitude && bit < (UINT32_C(1) << 31)) {
+        divisor <<= 1;
+        bit <<= 1;
+    }
+    do {
+        if (magnitude >= divisor) {
+            magnitude -= divisor;
+            quotient |= bit;
+        }
+        divisor >>= 1;
+        bit >>= 1;
+    } while (bit);
+    return quotient;
+}
+
 void game_motion_set_turn_rate(void *context, uint32_t angular_turn32)
 {
     GameMotion *motion = context;
@@ -341,11 +362,13 @@ bool game_motion_move_crouched(void *context, ViewerFlightState *flight,
                     int32_t slide[3] = {base[0], base[1], base[2]};
                     int32_t slide_mag = 0;
                     if (mat != UINT8_MAX && hlen2 > (INT64_C(1) << 52)) {
-                        int64_t dot = ((int64_t)rem_x * normal_q30[0] + (int64_t)rem_y * normal_q30[1]) >> 30;
+                        int64_t dot = (int64_t)rem_x * normal_q30[0] + (int64_t)rem_y * normal_q30[1];
                         int32_t sdx = rem_x, sdy = rem_y;
                         if (dot < 0) {
-                            sdx -= (int32_t)((dot * normal_q30[0]) >> 30);
-                            sdy -= (int32_t)((dot * normal_q30[1]) >> 30);
+                            /* An inclined wall's XY normal has length below one. */
+                            int32_t along = -(int32_t)slide_coefficient((uint64_t)-dot, (uint32_t)(hlen2 >> 30));
+                            sdx -= (int32_t)(((int64_t)along * normal_q30[0]) >> 30);
+                            sdy -= (int32_t)(((int64_t)along * normal_q30[1]) >> 30);
                         }
                         /* Tiny 64 Q16 outward skin nudge prevents re-colliding with the same plane. */
                         slide[0] = base[0] + sdx + (normal_q30[0] >> 24);

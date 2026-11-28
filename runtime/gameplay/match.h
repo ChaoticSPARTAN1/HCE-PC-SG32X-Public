@@ -160,7 +160,7 @@ typedef struct {
     uint8_t kill_chain;
     /* Vertical physics, crouch, zoom, camo & weapon-specific state */
     int32_t vz_q16, fall_peak_z, jump_floor_z, move_delta[3];
-    uint8_t grounded, crouched, zoom_level;
+    uint8_t grounded, crouched, zoom_level, ground_probe_pending;
     uint16_t camo_ticks;
     uint8_t embedded_needles, needle_owner;
     uint16_t needle_timer;

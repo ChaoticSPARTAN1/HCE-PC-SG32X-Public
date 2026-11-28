@@ -659,6 +659,83 @@ static void check_serviced_steps_and_grenade_contact(const MatchRules *rules, Ma
     }
 }
 
+typedef struct {
+    bool cross, fail_once;
+    unsigned probes;
+} GroundLedge;
+
+static bool ledge_move(void *context, ViewerFlightState *flight, const ViewerFlightCommand *command)
+{
+    GroundLedge *ledge = context;
+    (void)command;
+    if (ledge->cross && flight->current.position[0] == -1) {
+        flight->current.position[0] = 1;
+        ledge->cross = false;
+    }
+    return true;
+}
+
+static bool ledge_vertical(void *context, int32_t position[3], int32_t *vz, bool jump,
+                           bool crouched, uint8_t *grounded, int32_t *land_speed)
+{
+    GroundLedge *ledge = context;
+    (void)jump;
+    (void)crouched;
+    *land_speed = 0;
+    if (position[0] != -1 && position[0] != 1) return true;
+    ++ledge->probes;
+    if (ledge->fail_once) {
+        ledge->fail_once = false;
+        return false;
+    }
+    int32_t floor = position[0] < 0 ? 65536 : 0;
+    if (position[2] > floor) {
+        *vz = -4096;
+        position[2] += *vz;
+    }
+    *grounded = position[2] == floor;
+    if (*grounded) *vz = 0;
+    return true;
+}
+
+static void check_ground_after_stopping(const MatchRules *rules, MatchConfig config, MatchWorld world)
+{
+    MatchCommand idle[MATCH_ACTORS] = {0};
+    world.move = ledge_move;
+    world.blocked = route_blocked;
+    world.vertical_step = ledge_vertical;
+    for (unsigned role = MATCH_HUMAN; role <= MATCH_BOT; ++role) {
+        for (unsigned slot = 0; slot < MATCH_ACTORS; ++slot) {
+            GroundLedge ledge = {0};
+            MatchState state;
+            world.context = &ledge;
+            memset(config.roles, 0, sizeof(config.roles));
+            config.roles[slot] = (uint8_t)role;
+            if (role == MATCH_BOT) config.roles[(slot + 1) % MATCH_ACTORS] = MATCH_HUMAN;
+            assert(match_start(&state, rules, &world, &config));
+            MatchActor *actor = &state.actors[slot];
+            actor->flight.current.position[0] = -1;
+            actor->flight.current.position[1] = 8 * 65536;
+            actor->flight.current.position[2] = 65536;
+            match_step(&state, idle);
+            assert(ledge.probes == 1 && actor->grounded);
+            unsigned mask = role == MATCH_BOT ? 3u : 1u;
+            unsigned phase = role == MATCH_BOT ? 2u : 1u;
+            while (((state.tick + 1 + slot) & mask) != phase) match_step(&state, idle);
+            ledge.cross = true;
+            match_step(&state, idle);
+            assert(actor->flight.current.position[0] == 1 && ledge.probes == 1);
+            ledge.fail_once = true;
+            for (unsigned i = 0; i < 32; ++i) match_step(&state, idle);
+            assert(!ledge.fail_once && actor->flight.current.position[2] == 0 && actor->grounded);
+            unsigned settled = ledge.probes;
+            for (unsigned i = 0; i < 16; ++i) match_step(&state, idle);
+            assert(ledge.probes == settled);
+        }
+    }
+}
+
+
 static bool fall_vertical_step(void *context, int32_t position[3], int32_t *vz_q16,
                                bool jump, bool crouched, uint8_t *grounded, int32_t *land_speed_q16)
 {
@@ -1349,6 +1426,7 @@ int main(int argc, char **argv)
     check_teleporters(&rules, config, world);
     check_authored_teleporters(&rules, config, world);
     check_bot_route(&rules, config, world);
+    check_ground_after_stopping(&rules, config, world);
 
     MatchConfig practice = config;
     practice.roles[0] = practice.roles[1] = MATCH_HUMAN;
