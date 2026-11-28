@@ -4993,23 +4993,7 @@ static RENDER_SCENE_NOINLINE void stage1_defer_face(
     bank_arg = ', &bank_chart' if banked else ''
     stage2_mat_load = ('''chart = scene_load_material_cold(textures, i, mode, raw, is_wld9, &texture, &flat, &bank_chart);
         if (chart < 0) return 4;''' if banked else mat_load_inline)
-    new_core = f'''static inline void scene_purge_bank_cache(int active, const uint8_t *pinned_window)
-{{
-#ifdef __sh__
-    if (active && pinned_window) {{
-        /* Purge this CPU's L1 cache so the current SSF bank window is coherent. */
-        __asm__ volatile("" ::: "memory");
-        volatile uint8_t *ccr = (volatile uint8_t *)0xfffffe92u;
-        *ccr = (uint8_t)((*ccr & 0xcfu) | 0x10u);
-        __asm__ volatile("" ::: "memory");
-    }}
-#else
-    (void)active;
-    (void)pinned_window;
-#endif
-}}
-
-static RENDER_SCENE_NOINLINE int32_t scene_persp_q(int32_t nearest, int32_t z)
+    new_core = f'''static RENDER_SCENE_NOINLINE int32_t scene_persp_q(int32_t nearest, int32_t z)
 {{
     if (z == nearest) return 1048576;
     uint32_t z_norm = 0;
@@ -5456,6 +5440,12 @@ static RENDER_SCENE_COLD int world_render_setup(
     int stage, uint8_t pinned_page, GameRenderDeferred *deferred_out,
     uint16_t page_hits[32], uint16_t page_tail[32], int *ordered_out)
 {{
+#ifdef __sh__
+    if (stage) {{
+        extern void game_bank_purge_sh2(void);
+        game_bank_purge_sh2();
+    }}
+#endif
     ViewCamera camera = *snapshot;
     ViewFrustum frustum = {{s->near_z, s->far_z, s->tan_x, (int32_t)((uint32_t)s->tan_x * height / width)}};
     ViewViewport viewport = {{0, 0, (uint16_t)width, (uint16_t)height}};
@@ -5499,7 +5489,6 @@ static RENDER_SCENE_HOT int world_render_band_exec(const WorldScene *s, const Vi
 
     RasterSurface surface = {{color, depth, (uint16_t)width, (uint16_t)height, (uint16_t)width,
                               (uint16_t)clip_x0, (uint16_t)clip_y0, (uint16_t)clip_x1, (uint16_t)clip_y1, width * height}};
-    scene_purge_bank_cache(stage, pinned_window);
 
     GameRenderVertex *vcache = scratch ? scratch->vertex_cache : vertex_cache;
     GameRenderProjectionCache *pcache = scratch ? &scratch->projection_cache : &projection_cache;
@@ -5733,7 +5722,12 @@ RENDER_SCENE_COLD int game_render_world_rect_stage2(const WorldScene *scene, con
 
     RasterSurface surface = {color, depth, (uint16_t)width, (uint16_t)height, (uint16_t)width,
                              (uint16_t)clip_x0, (uint16_t)clip_y0, (uint16_t)clip_x1, (uint16_t)clip_y1, width * height};
-    scene_purge_bank_cache(2, pinned_window);
+#ifdef __sh__
+    if (pinned_window) {
+        extern void game_bank_purge_sh2(void);
+        game_bank_purge_sh2();
+    }
+#endif
 
     int err = stage2_draw_deferred_tris(&surface, deferred, pinned_page, pinned_window, hooks);
     if (err) return err;
@@ -5932,7 +5926,7 @@ def integrate(baseline: Path, destination: Path, features):
         outputs['source_visibility.c'] = None
     if 'device-divide' in features:
         pins = {
-            'divide.c': '7ebedb9cb2d50196d3ae7d886b767d6f4e533815dd0e56bff69a515910146cff',
+            'divide.c': '19c94d25d2b3c6ef243b453d9b61455bf30858a9c8f28490274108b3090a2a90',
             'divide.h': 'e31ac5f2e1794762025019ed8b99f816af8c853e1f231d3bf9dd8ab091250d7e',
         }
         for filename, expected in pins.items():

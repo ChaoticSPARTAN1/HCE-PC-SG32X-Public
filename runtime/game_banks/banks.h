@@ -51,6 +51,11 @@ GameBankStatus game_bank_select(GameBankSwitch *state, const GameBankBus *bus,
                                 const GameBankHooks *hooks, unsigned page,
                                 const uint8_t **window);
 
+/* Purge SH-2 L1 cache via a cache-through (0x26xxxxxx) trampoline per Hitachi
+ * SH7604 Hardware Manual section 8.5 (CCR writes must not fetch from cached space). */
+void game_bank_purge_cache(volatile uint8_t *ccr);
+void game_bank_purge_sh2(void);
+
 /* BTX1 metadata in fixed slots. Source chart bytes start on physical page 7. */
 int game_banked_textures_open(const uint8_t *data, uint32_t bytes, uint32_t rom_bytes,
                               uint32_t faces, GameBankTextures *out);

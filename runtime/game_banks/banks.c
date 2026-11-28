@@ -5,6 +5,35 @@
 #define BTX1 UINT32_C(0x42545831)
 #define FACE_BYTES 6u
 
+#ifdef __sh__
+static __attribute__((noinline)) void raw_purge_ccr(volatile uint8_t *ccr)
+{
+    uint8_t saved = (uint8_t)(*ccr & 0xcfu);
+    *ccr = (uint8_t)(saved & ~0x01u);
+    *ccr = (uint8_t)((saved & ~0x01u) | 0x10u);
+    *ccr = saved;
+    __asm__ volatile("nop\n\tnop\n\tnop\n\tnop" ::: "memory");
+}
+#endif
+
+void game_bank_purge_cache(volatile uint8_t *ccr)
+{
+#ifdef __sh__
+    void (*uncached)(volatile uint8_t *) =
+        (void (*)(volatile uint8_t *))((uintptr_t)raw_purge_ccr | UINT32_C(0x20000000));
+    uncached(ccr);
+#else
+    *ccr = (uint8_t)((*ccr & 0xcfu) | 0x10u);
+#endif
+}
+
+void game_bank_purge_sh2(void)
+{
+#ifdef __sh__
+    game_bank_purge_cache((volatile uint8_t *)0xfffffe92u);
+#endif
+}
+
 static uint16_t halfword(const uint8_t *p)
 {
     return (uint16_t)((unsigned)p[0] << 8 | p[1]);
@@ -86,7 +115,7 @@ GameBankStatus game_bank_select(GameBankSwitch *state, const GameBankBus *bus,
     }
 
     /* Preserve cache policy bits while purging aliases of the old mapping. */
-    *bus->cache_control = (uint8_t)((*bus->cache_control & 0xcfu) | 0x10u);
+    game_bank_purge_cache(bus->cache_control);
     state->page = (uint8_t)page;
     state->valid = 1;
     *window = bus->window;

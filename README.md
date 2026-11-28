@@ -14,6 +14,11 @@ Both original 6-button and 3-button Genesis / Mega Drive controllers are support
 ### 3-Button Controller Guide
 ![Halo CE 32X 3-Button Controller Guide](media/halo-ce-32x-controller-guide-3button.png)
 
+### Analogue Pocket Controller Guide
+![Halo CE 32X Analogue Pocket Controller Guide](media/halo-ce-32x-controller-guide-pocket.png)
+
+> **Analogue Pocket Note (`chaotic32x`):** The core defaults to **3-Button Pad** mode, which disables `L`, `R`, `X`, and `SELECT` at the FPGA level (there is no 4-button mode). Open the **Analogue menu → Core Settings → `6-Button Pad: ON`** to enable full 6-button controls and `SELECT` for the radial wheel; in 3-button mode, **Quick-Tap `START`** opens the 7-slot radial wheel and **Hold `START`** pauses.
+
 The [Chaotic 32X Pocket core](fpga/chaotic32x/README.md) includes the compiled openFPGA game streaming profile and the source overlay used to build its SD streaming logic.
 
 ## Setup

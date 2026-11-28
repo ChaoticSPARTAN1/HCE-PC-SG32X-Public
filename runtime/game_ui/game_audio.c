@@ -476,6 +476,17 @@ GameAudioServiceStats game_audio_service_stats(void)
 static __attribute__((noinline)) void relax_pwm_bus(void);
 #endif
 
+static __attribute__((noinline)) int wait_flag(volatile uint32_t *flag, uint32_t want)
+{
+    for (uint32_t tries = 262144u; tries--; ) {
+        if (*flag == want) return 1;
+#ifdef __sh__
+        relax_pwm_bus();
+#endif
+    }
+    return 0;
+}
+
 int game_audio_service_park(void *context)
 {
     volatile GameAudioService *service = service_address();
@@ -485,19 +496,9 @@ int game_audio_service_park(void *context)
     if (service->map_held) return 1;
 #endif
     /* Ensure any previous resume has fully completed before asserting a new park. */
-    for (uint32_t tries = 0; tries < 262144u && service->parked; ++tries) {
-#ifdef __sh__
-        relax_pwm_bus();
-#endif
-    }
-    if (service->parked) return 0;
+    if (!wait_flag(&service->parked, 0u)) return 0;
     service->park_request = 1;
-    for (uint32_t tries = 0; tries < 262144u; ++tries) {
-        if (service->parked) return 1;
-#ifdef __sh__
-        relax_pwm_bus();
-#endif
-    }
+    if (wait_flag(&service->parked, 1u)) return 1;
     service->park_request = 0;
     return 0;
 }
@@ -508,11 +509,7 @@ void game_audio_service_resume(void *context)
     (void)context;
     service->park_request = 0;
     if (service->ready != SERVICE_READY) return;
-    for (uint32_t tries = 0; tries < 262144u && service->parked; ++tries) {
-#ifdef __sh__
-        relax_pwm_bus();
-#endif
-    }
+    (void)wait_flag(&service->parked, 0u);
 }
 
 int game_audio_slave_submit_job(GameSlaveJobFn fn, void *ctx, uint32_t arg)
@@ -544,12 +541,11 @@ void game_audio_slave_wait_job(void (*poll)(void *), void *poll_ctx)
 }
 
 #ifdef __sh__
+extern void game_bank_purge_sh2(void);
+
 static inline void slave_cache_purge(void)
 {
-    __asm__ volatile("" ::: "memory");
-    volatile uint8_t *cache = (volatile uint8_t *)0xfffffe92u;
-    *cache = (uint8_t)((*cache & 0xcfu) | 0x10u);
-    __asm__ volatile("" ::: "memory");
+    game_bank_purge_sh2();
 }
 
 static inline void slave_irq_disable(void)
@@ -560,14 +556,29 @@ static inline void slave_irq_disable(void)
 
 static inline void slave_irq_enable(void)
 {
-    uint32_t sr = 0x00u;
+    /* Sega 32X Hardware Manual: always keep IMASK >= 2 (never 0 or odd).
+       IMASK=4 masks IRL 1..4 glitches while permitting PWM IRL 6 cleanly. */
+    uint32_t sr = 0x40u;
     __asm__ volatile("ldc %0,sr" :: "r"(sr) : "memory", "t");
+}
+
+static __attribute__((noinline)) void slave_pwm_irq_clear(void)
+{
+    /* Sega 32X Hardware Manual Supplement 2: double-write PWMI_CLR (0x2000401C),
+       toggle FRT TOCR bit 1 (0xFFFFFE17) for the SH7604 external-IRQ erratum,
+       and dummy-read 0x20004000 to flush the MARS bus bridge before RTE. */
+    volatile uint16_t *sys = (volatile uint16_t *)0x20004000u;
+    sys[14] = 0u;
+    sys[14] = 0u;
+    *(volatile uint8_t *)0xfffffe17u ^= 0x02u;
+    (void)sys[0];
 }
 
 static __attribute__((noinline)) void relax_pwm_bus(void)
 {
     /* Idle bus backoff when Slave SH-2 has no pending render job. */
-    __asm__ volatile(".rept 32\n\tnop\n\t.endr");
+    uint32_t n = 16u;
+    __asm__ volatile("1:\n\tdt %0\n\tbf 1b" : "+r"(n) :: "t");
 }
 
 /* Hardware 32X Slave PWM timer interrupt (IRL 6, vector 67): preempts Slave
@@ -575,10 +586,11 @@ static __attribute__((noinline)) void relax_pwm_bus(void)
 __attribute__((interrupt_handler))
 void game_audio_pwm_isr(void)
 {
-    *(volatile uint16_t *)0x2000401cu = 0u;
+    slave_pwm_irq_clear();
+    volatile GameAudioService *service = service_address();
+    if (service->park_request) return;
     GameAudio *audio = slave_active_audio;
     if (!audio || !audio->running) return;
-    volatile GameAudioService *service = service_address();
     uint32_t before = audio->written;
     game_audio_pwm_pump(audio);
     if (audio->written != before) {
@@ -619,9 +631,7 @@ int game_audio_service_hold_map(void)
     volatile GameAudioService *service = service_address();
     if (service->ready != SERVICE_READY || service->map_hold || service->map_held) return 0;
     service->map_hold = 1;
-    for (uint32_t tries = 0; tries < 262144; ++tries)
-        if (service->map_held) return 1;
-    return 0;
+    return wait_flag(&service->map_held, 1u);
 }
 
 int game_audio_service_bind_map(const GameAudioBank *bank)
@@ -631,9 +641,7 @@ int game_audio_service_bind_map(const GameAudioBank *bank)
     service->bank = *bank;
     service->queue.head = service->queue.tail = 0;
     service->map_hold = 0;
-    for (uint32_t tries = 0; tries < 262144; ++tries)
-        if (!service->map_held) return 1;
-    return 0;
+    return wait_flag(&service->map_held, 0u);
 }
 #endif
 
@@ -647,13 +655,16 @@ _Noreturn void game_audio_slave_entry(void)
     game_audio_pwm_start(&audio, (int)service->ntsc);
     slave_active_audio = &audio;
     slave_published = audio.written;
-    service->ready = SERVICE_READY;
 #ifdef __sh__
-    *(volatile uint16_t *)0x2000401cu = 0u;
-    /* Write low byte 0x20004001 only so ADCR.FM (bit 15 at 0x20004000) is untouched! */
-    *(volatile uint8_t *)0x20004001u = 0x01u;
+    /* Initialize FRT TOCR (Supplement 2), enable PWM INT with a 16-bit write
+       preserving ADCR.FM (bit 15), clear pending IRL 6, then publish READY. */
+    *(volatile uint8_t *)0xfffffe17u = 0xe2u;
+    *(volatile uint16_t *)0x20004000u =
+        (uint16_t)((*(volatile uint16_t *)0x20004000u & 0x8000u) | 0x0001u);
+    slave_pwm_irq_clear();
     slave_irq_enable();
 #endif
+    service->ready = SERVICE_READY;
     for (;;) {
 #if GAME_STREAM
         if (service->map_hold) {
@@ -681,7 +692,7 @@ _Noreturn void game_audio_slave_entry(void)
             slave_published = audio.written;
             service->map_held = 0;
 #ifdef __sh__
-            *(volatile uint16_t *)0x2000401cu = 0u;
+            slave_pwm_irq_clear();
             slave_irq_enable();
 #endif
             continue;
@@ -695,6 +706,7 @@ _Noreturn void game_audio_slave_entry(void)
             while (service->park_request) {}
 #ifdef __sh__
             slave_cache_purge();
+            slave_pwm_irq_clear();
 #endif
             service->parked = 0;
 #ifdef __sh__

@@ -28,8 +28,7 @@ bool game_bank_faulted(void) { return mapper_failed; }
 void game_bank_after_map_transfer(void)
 {
     /* All old cache lines and any remembered bank mapping refer to replaced data. */
-    volatile uint8_t *cache = (volatile uint8_t *)0xfffffe92u;
-    *cache = (uint8_t)((*cache & 0xcfu) | 0x10u);
+    game_bank_purge_cache((volatile uint8_t *)0xfffffe92u);
     mapper.valid = 0;
 }
 

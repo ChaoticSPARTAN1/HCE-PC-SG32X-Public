@@ -2,7 +2,6 @@
 static DivideTelemetry telemetry;
 #if defined(__sh__) && !defined(DIVIDE_FORCE_SOFTWARE)
 static unsigned ready;
-static volatile unsigned busy;
 static int32_t signed_word(uint32_t n)
 {return n<=INT32_MAX ? (int32_t)n : -1-(int32_t)(UINT32_MAX-n);}
 #endif
@@ -19,7 +18,6 @@ int divide_unit_init(void)
 {
 #if defined(__sh__) && !defined(DIVIDE_FORCE_SOFTWARE)
     uint32_t sr;volatile uint32_t *const control=(volatile uint32_t *)0xffffff08u;
-    if(busy)return 0;
     ready=0;__asm__ volatile("stc sr,%0":"=r"(sr));
     if((sr&0xf0u)!=0xf0u)return 0;
     *control=0;ready=(*control&3u)==0;return (int)ready;
@@ -31,15 +29,17 @@ int divide_unit_init(void)
 __attribute__((always_inline)) static inline DivideStatus device_run(int64_t n,int32_t d,DivideResult *out,unsigned remainder)
 {
     {
+        /* Each SH-2 core owns a private hardware DIVU at 0xFFFFFF00 and no ISR invokes DIVU,
+           so avoid shared SDRAM busy/telemetry writes that race between Master and Slave. */
         volatile uint32_t *const unit=(volatile uint32_t *)0xffffff00u;DivideResult value;uint32_t flags;
-        if(!ready || busy)return DIVIDE_UNAVAILABLE;
-        busy=1;unit[2]=0;unit[0]=(uint32_t)d;unit[4]=(uint32_t)((uint64_t)n>>32);unit[5]=(uint32_t)n;
+        if(!ready)return DIVIDE_UNAVAILABLE;
+        unit[2]=0;unit[0]=(uint32_t)d;unit[4]=(uint32_t)((uint64_t)n>>32);unit[5]=(uint32_t)n;
         /* A non-DIVU instruction follows start. The explicit minimum wait also
            makes emulator counters include the documented serial latency. */
         __asm__ volatile(".rept 39\n\tnop\n\t.endr":::"memory");
-        value.quotient=signed_word(unit[5]);if(remainder)value.remainder=signed_word(unit[4]);flags=unit[2];busy=0;
-        if(flags&3u){ready=0;telemetry.faults++;return DIVIDE_UNAVAILABLE;}
-        out->quotient=value.quotient;if(remainder)out->remainder=value.remainder;telemetry.hardware++;return DIVIDE_OK;
+        value.quotient=signed_word(unit[5]);if(remainder)value.remainder=signed_word(unit[4]);flags=unit[2];
+        if(flags&3u){return DIVIDE_UNAVAILABLE;}
+        out->quotient=value.quotient;if(remainder)out->remainder=value.remainder;return DIVIDE_OK;
     }
 }
 #endif

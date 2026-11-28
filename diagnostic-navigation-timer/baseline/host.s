@@ -51,18 +51,26 @@ init_z80_ready:
         move.b #0x76,0xa00001
         move.b #0x18,0xa00002
         move.b #0xfd,0xa00003
+        move.w #0,0xa11200
         move.w #0,0xa11100
+        nop
+        nop
+        nop
+        nop
+        move.w #0x100,0xa11200
 wait_ready:
         cmpi.w #0x1357,14(a4)
         bne wait_ready
 wait_active:
         move.b 0xc00008,d0
         cmpi.b #16,d0
-        bne wait_active
+        blo wait_active
+        cmpi.b #224,d0
+        bhs wait_active
 wait_blank:
         move.b 0xc00008,d0
         cmpi.b #224,d0
-        bne wait_blank
+        blo wait_blank
         addq.w #1,(a4)
         moveq #0,d7
         move.b 0xa11100,d0

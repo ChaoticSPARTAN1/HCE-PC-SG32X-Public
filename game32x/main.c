@@ -624,6 +624,8 @@ static void update_match(Game *g)
             }
 #endif
             started = start_match(g);
+            bench_timer_begin_epoch(&g->timer);
+            g->sampled = g->tick_time = g->tick_credit = 0;
             if (!started) game_ui_match_failed(&g->ui);
         } else if (event.command == GAME_UI_RESUME) {
             g->controls = (GameControls){0};
@@ -754,6 +756,7 @@ static void fail(Game *g, unsigned code)
     menu_music(g, false);
     game_audio_service_submit((GameAudioCommand){GAME_AUDIO_CLEAR_EFFECTS, 0, 0});
     comm[7] = (uint16_t)(0xf000u | code);
+    while (!(video[5] & 0x8000)) bench_timer_poll(&g->timer);
     palette[253] = 0x7fff;
     palette[254] = 0x001f;
     line_table();
@@ -821,13 +824,10 @@ typedef struct {
     uint8_t available[(MATCH_MAX_PICKUPS + 7) / 8];
 } FrameSnapshot;
 
-static void master_cache_purge(void)
+static inline void master_cache_purge(void)
 {
 #ifdef __sh__
-    __asm__ volatile("" ::: "memory");
-    volatile uint8_t *ccr = (volatile uint8_t *)0xfffffe92u;
-    *ccr = (uint8_t)((*ccr & 0xcfu) | 0x10u);
-    __asm__ volatile("" ::: "memory");
+    game_bank_purge_sh2();
 #endif
 }
 

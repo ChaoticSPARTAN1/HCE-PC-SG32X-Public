@@ -22,7 +22,7 @@ PROGRAM_OFFSET = 0x1000
 ROM_LIMIT = 0x400000
 STARTUP_BYTES = 0x410
 STARTUP_SHA256 = "1560453ebb511bfbec67be147c0c067f926c4012659bf8bf65d9478ae2ac7103"
-BUILD_VERSION = 97
+BUILD_VERSION = 98
 ASSETS = {name: i for i, name in enumerate(("world", "textures", "hierarchy", "collision",
                                            "spawns", "rules", "ui", "audio", "sprites", "profile", "pickups",
                                            "sprite_dimensions", "first_person", "pose_schedule",
@@ -398,8 +398,10 @@ def link(map_id, packets, work, cancelled=lambda: False, *, force_banked=False,
     slave_branch = "slave_entry:\n        bra halt\n        nop\n"
     if entry.count(slave_branch) != 1 or entry.count("halt:\n") != 1 or entry.count("0x0603f000") != 3:
         raise inputs.InputError("Native startup template changed before slave audio integration")
-    # Reserve 12 KiB for Master (0x0603b000..0x0603e000) and 8 KiB for Slave (0x0603e000..0x06040000).
+    # Reserve 14 KiB for Master (0x0603a800..0x0603e000, preserving 2 KiB guard above 0x0603a000)
+    # and 8 KiB for Slave (0x0603e000..0x06040000).
     entry = entry.replace("0x0603f000", "0x0603e000")
+    entry = entry.replace("0x0603b000", "0x0603a800")
     slave_vec_src = (
         "        .long slave_entry,0x06040000,slave_entry,0x06040000\n"
         "        .rept 68\n"
@@ -408,35 +410,73 @@ def link(map_id, packets, work, cancelled=lambda: False, *, force_banked=False,
     )
     if entry.count(slave_vec_src) != 1:
         raise inputs.InputError("Native startup template slave vector table changed before PWM IRQ integration")
-    # Vector 67 (IRL 6) handles the 32X Slave hardware PWM timer interrupt for zero-underrun 22.05 kHz audio.
+    # Vector 67 (IRL 6) handles the 32X Slave hardware PWM timer interrupt.
+    # Unused external IRL vectors (64..66, 68..71) route to slave_spurious_irq so an IRL
+    # skew/glitch on real 32X silicon never strands Slave in halt:.
     entry = entry.replace(slave_vec_src, """slave_vectors:
         .long slave_entry,0x06040000,slave_entry,0x06040000
-        .rept 63
+        .rept 60
         .long halt
+        .endr
+        .rept 3
+        .long slave_spurious_irq
         .endr
         .long _game_audio_pwm_isr
         .rept 4
-        .long halt
+        .long slave_spurious_irq
         .endr
 """)
     entry = entry.replace(slave_branch, "slave_entry:\n        bra slave_audio\n        nop\n")
-    # Each SH-2 uses its own stack and VBR. The slave waits for the master to publish
-    # immutable audio addresses and the uncached queue before enabling PWM IRQ.
+    # Each SH-2 uses its own stack and VBR. Slave waits for 68k COMM0==0 (warm-reset sync)
+    # and enables cache from cache-through SDRAM (0x26xxxxxx) per SH7604 manual section 8.5.
     entry = entry.replace("halt:\n", """slave_audio:
         mov #0xf0,r0
         ldc r0,sr
         mov.l slave_vbr,r0
         ldc r0,vbr
         mov.l slave_stack,r15
+        mov.l comm,r1
+wait_slave_host:
+        mov.l @r1,r0
+        tst r0,r0
+        bf wait_slave_host
+        mov.l slave_ccr_uncached,r0
+        jmp @r0
+        nop
+slave_ccr_setup:
         mov.l ccr,r1
+        mov #0x00,r0
+        mov.b r0,@r1
+        mov #0x10,r0
+        mov.b r0,@r1
         mov #0x11,r0
         mov.b r0,@r1
+        nop
+        nop
         mov.l slave_c,r0
         jmp @r0
         nop
+slave_spurious_irq:
+        mov.l r0,@-r15
+        mov.l r1,@-r15
+        mov.l slave_tocr,r1
+        mov.b @r1,r0
+        xor #2,r0
+        mov.b r0,@r1
+        mov.l @r15+,r1
+        mov.l @r15+,r0
+        rte
+        nop
 halt:
 """)
-    entry += "\n        .align 2\nslave_vbr: .long slave_vectors\nslave_stack: .long 0x06040000\nslave_c: .long _game_audio_slave_entry\n"
+    entry += (
+        "\n        .align 2\n"
+        "slave_vbr: .long slave_vectors\n"
+        "slave_stack: .long 0x06040000\n"
+        "slave_c: .long _game_audio_slave_entry\n"
+        "slave_ccr_uncached: .long slave_ccr_setup + 0x20000000\n"
+        "slave_tocr: .long 0xfffffe17\n"
+    )
     startup_source = work / "startup.s"
     startup_source.write_text(entry, encoding="ascii")
     run(sh / "sh-elf-as.exe", "--big", "--isa=sh2", "--small", startup_source, "-o", start)
