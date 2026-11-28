@@ -5,6 +5,11 @@
  * which read MAPS.HXP from the core's stream data slot. Replies: 0xa000 done, 0xa002 no stream
  * interface, 0xa4xx core error xx (0xa4ff byte count mismatch), 0xa004 still busy (parked with
  * RV kept, as the EverDrive version does). */
+/* The Pocket transport has no EverDrive MCU command state to drain. */
+map_boot_sync:
+        andi.b #0xfe,0xa15107
+        rts
+
 map_host_service:
         movem.l d0-d7/a0-a3,-(sp)
         move.w (a4),d0

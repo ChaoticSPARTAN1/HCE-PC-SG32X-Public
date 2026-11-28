@@ -16,6 +16,22 @@ enum { SKY_CLEAR = 255, SKY_PALETTE_LIMIT = 253, SKY_SIZE = 96 };
 #define SKY_PACK4(a, b, c, d) (((uint32_t)(d) << 24) | ((uint32_t)(c) << 16) | ((uint32_t)(b) << 8) | (uint32_t)(a))
 #endif
 
+/* The sky projection uses the nearest integer to 48 * 2^18 / (256.5 + k).
+   Build the constant table once before either renderer can sample it. */
+static uint16_t sky_recip_u16[256];
+
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void prepare_sky_reciprocals(void)
+{
+    if (sky_recip_u16[0]) return;
+    for (unsigned k = 0; k < 256; ++k) {
+        unsigned denominator = 513u + 2u * k;
+        sky_recip_u16[k] = (uint16_t)(((48u << 19) + denominator / 2u) / denominator);
+    }
+}
+
 static inline uint32_t word(const uint8_t *p)
 {
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
@@ -37,6 +53,7 @@ bool game_sky_open(const uint8_t *data, uint32_t bytes, unsigned world_colors, G
         if (data[20 + 2 * i] & 0x80) return false;
     for (unsigned i = 0; i < 6 * SKY_SIZE * SKY_SIZE; ++i)
         if (atlas[i] != SKY_CLEAR && (!atlas[i] || atlas[i] >= world_colors + count)) return false;
+    prepare_sky_reciprocals();
     *out = (GameSky){data + 20, atlas, (uint16_t)world_colors, (uint16_t)count};
     return true;
 }
@@ -49,25 +66,6 @@ void game_sky_palette(const GameSky *sky, volatile uint16_t *palette)
 
 SKY_HOT static int32_t magnitude(int32_t value) { return value < 0 ? -value : value; }
 
-/* 256-entry L1-cached reciprocal LUT: round(48 * 2^18 / (256 + k + 0.5)). */
-static const uint16_t sky_recip_u16[256] = {
-    49056u, 48866u, 48677u, 48489u, 48303u, 48118u, 47935u, 47753u, 47572u, 47393u, 47215u, 47039u, 46864u, 46690u, 46517u, 46346u,
-    46176u, 46007u, 45839u, 45673u, 45508u, 45344u, 45181u, 45019u, 44859u, 44700u, 44541u, 44384u, 44228u, 44073u, 43919u, 43767u,
-    43615u, 43464u, 43315u, 43166u, 43019u, 42872u, 42726u, 42582u, 42438u, 42296u, 42154u, 42013u, 41873u, 41734u, 41596u, 41459u,
-    41323u, 41188u, 41054u, 40920u, 40787u, 40656u, 40525u, 40395u, 40265u, 40137u, 40009u, 39882u, 39756u, 39631u, 39507u, 39383u,
-    39260u, 39138u, 39017u, 38896u, 38776u, 38657u, 38539u, 38421u, 38304u, 38188u, 38072u, 37958u, 37843u, 37730u, 37617u, 37505u,
-    37393u, 37283u, 37173u, 37063u, 36954u, 36846u, 36738u, 36631u, 36525u, 36419u, 36314u, 36210u, 36106u, 36003u, 35900u, 35798u,
-    35696u, 35595u, 35495u, 35395u, 35296u, 35197u, 35099u, 35001u, 34904u, 34808u, 34711u, 34616u, 34521u, 34427u, 34333u, 34239u,
-    34146u, 34054u, 33962u, 33871u, 33780u, 33689u, 33599u, 33510u, 33421u, 33332u, 33244u, 33157u, 33069u, 32983u, 32897u, 32811u,
-    32725u, 32640u, 32556u, 32472u, 32388u, 32305u, 32223u, 32140u, 32058u, 31977u, 31896u, 31815u, 31735u, 31655u, 31576u, 31497u,
-    31418u, 31340u, 31262u, 31184u, 31107u, 31031u, 30954u, 30878u, 30803u, 30728u, 30653u, 30578u, 30504u, 30430u, 30357u, 30284u,
-    30211u, 30139u, 30067u, 29995u, 29924u, 29853u, 29782u, 29712u, 29642u, 29572u, 29503u, 29434u, 29365u, 29297u, 29229u, 29161u,
-    29093u, 29026u, 28960u, 28893u, 28827u, 28761u, 28695u, 28630u, 28565u, 28500u, 28436u, 28372u, 28308u, 28244u, 28181u, 28118u,
-    28056u, 27993u, 27931u, 27869u, 27808u, 27746u, 27685u, 27624u, 27564u, 27504u, 27444u, 27384u, 27324u, 27265u, 27206u, 27148u,
-    27089u, 27031u, 26973u, 26915u, 26858u, 26801u, 26744u, 26687u, 26631u, 26574u, 26518u, 26462u, 26407u, 26352u, 26297u, 26242u,
-    26187u, 26133u, 26079u, 26025u, 25971u, 25917u, 25864u, 25811u, 25758u, 25706u, 25653u, 25601u, 25549u, 25497u, 25446u, 25394u,
-    25343u, 25292u, 25242u, 25191u, 25141u, 25091u, 25041u, 24991u, 24941u, 24892u, 24843u, 24794u, 24745u, 24697u, 24648u, 24600u,
-};
 
 typedef struct {
     unsigned face;

@@ -262,72 +262,15 @@ static volatile uint16_t *const pwm = (volatile uint16_t *)0x20004030u;
 void game_audio_pwm_start(GameAudio *audio, int ntsc)
 {
     if (!audio || audio->running) return;
-#ifdef __sh__
-    /* Native 11.025 kHz hardware PWM matches the 11.025 kHz cooked audio bank 1:1
-       with +6 dB higher 11-bit PWM duty precision and 4x lower Slave SH-2 IRQ load! */
-    audio->cycle = (uint16_t)(ntsc ? 2090 : 2070);
-#else
-    /* Round the nominal regional clock to the nearest 22.05 kHz period. */
+    /* Set the hardware carrier to the bank's 22.05 kHz playback clock. */
     audio->cycle = (uint16_t)(ntsc ? 1045 : 1035);
-#endif
     pwm[0] = 0;
     pwm[1] = audio->cycle;
-    /* TM=2 (bits 11..8) fires Slave PWM INT every 2 samples (5.512 kHz on SH-2) with 1-sample FIFO margin. */
+    /* TM=2 requests a refill every two periods of the three-entry FIFO. */
     pwm[0] = 0x0205u;
     audio->running = 1;
     game_audio_pwm_pump(audio);
 }
-
-#if defined(__sh__) && defined(__GNUC__) && !defined(__clang__)
-__attribute__((optimize("O2")))
-static inline void mix_stereo_11k_sh2(GameAudio *audio, int *out_l, int *out_r)
-{
-    int sum_l = 0, sum_r = 0;
-    for (unsigned i = 0; i < GAME_AUDIO_VOICES; i++) {
-        GameAudioVoice *voice = &audio->voices[i];
-        uint32_t len = voice->length;
-        if (!len) continue;
-        uint32_t cur = voice->cursor;
-        int sample = voice->sample[cur];
-        /* Halve repeat for native 11.025 kHz PWM (repeat 2->1, 4->2, 8->4; exact pitch). */
-        unsigned rep = voice->repeat > 1u ? (unsigned)(voice->repeat >> 1) : 1u;
-        unsigned phase = voice->phase;
-        if (phase && cur + 1u < len) {
-            int next = voice->sample[cur + 1u];
-            if (rep == 2u) sample = (sample + next) >> 1;
-            else sample = (sample * (int)(4u - phase) + next * (int)phase) >> 2;
-        }
-        sum_l += sample * (int)voice->gain_l;
-        sum_r += sample * (int)voice->gain_r;
-        if (++phase < rep) {
-            voice->phase = (uint8_t)phase;
-            continue;
-        }
-        voice->phase = 0;
-        if (++cur < len) {
-            voice->cursor = cur;
-            continue;
-        }
-        if (i == 0 && audio->music) {
-            if (audio->music == 2) {
-                voice->cursor = 0;
-            } else if (voice_load(&audio->bank, voice, 5u, voice->gain_l, voice->gain_r, 0)) {
-                audio->music = 2;
-            } else {
-                audio->music = 0;
-                voice->length = 0;
-            }
-        } else if (voice->looping) {
-            voice->cursor = 0;
-        } else {
-            voice->length = 0;
-            if (i == 0 && audio->announcement_count) start_next_announcement(audio);
-        }
-    }
-    *out_l = scale_clamp_pcm8(sum_l);
-    *out_r = scale_clamp_pcm8(sum_r);
-}
-#endif
 
 #if defined(__sh__) && defined(__GNUC__) && !defined(__clang__)
 __attribute__((optimize("O2")))
@@ -342,11 +285,7 @@ void game_audio_pwm_pump(GameAudio *audio)
     unsigned scale = (unsigned)(audio->cycle - 2u);
     for (unsigned i = 0; i < 3 && !(status & 0x8000u); i++) {
         int mix_l, mix_r;
-#if defined(__sh__) && defined(__GNUC__) && !defined(__clang__)
-        mix_stereo_11k_sh2(audio, &mix_l, &mix_r);
-#else
         game_audio_mix_stereo(audio, &mix_l, &mix_r);
-#endif
         unsigned width_l = 1u + (((unsigned)(mix_l + 128) * scale) >> 8);
         unsigned width_r = 1u + (((unsigned)(mix_r + 128) * scale) >> 8);
         pwm[2] = (uint16_t)width_l;
@@ -399,7 +338,7 @@ typedef struct {
     GameSlaveJobFn job_fn;
     void *job_ctx;
     uint32_t job_arg;
-    uint32_t job_pending, job_done;
+    uint32_t job_pending;
 #if GAME_STREAM
     uint32_t map_hold, map_held;
 #endif
@@ -417,7 +356,7 @@ static volatile GameAudioService *service_address(void)
     /* The SH2 cache-through alias keeps the single-writer handshake, stats,
        work-stealing job slot and queue visible across both CPUs without
        cache-line invalidation. */
-    return (volatile GameAudioService *)((uintptr_t)&shared_service | 0x20000000u);
+    return (volatile GameAudioService *)((uintptr_t)&shared_service + 0x20000000u);
 #else
     return &shared_service;
 #endif
@@ -430,7 +369,6 @@ void game_audio_service_prepare(const GameAudioBank *bank, int ntsc)
     service->bank = *bank;
     service->ntsc = !!ntsc;
     service->job_pending = 0;
-    service->job_done = 0;
     service->request = SERVICE_REQUEST;
     *boot_comm = SERVICE_BOOT;
 }
@@ -523,7 +461,6 @@ int game_audio_slave_submit_job(GameSlaveJobFn fn, void *ctx, uint32_t arg)
     service->job_fn = fn;
     service->job_ctx = ctx;
     service->job_arg = arg;
-    service->job_done = 0;
     service->job_pending = 1;
     return 1;
 }
@@ -550,7 +487,8 @@ static inline void slave_cache_purge(void)
 
 static inline void slave_irq_disable(void)
 {
-    uint32_t sr = 0xf0u;
+    /* Stop PWM while parked. Level 14 must still restart both processors. */
+    uint32_t sr = 0xc0u;
     __asm__ volatile("ldc %0,sr" :: "r"(sr) : "memory", "t");
 }
 
@@ -562,18 +500,6 @@ static inline void slave_irq_enable(void)
     __asm__ volatile("ldc %0,sr" :: "r"(sr) : "memory", "t");
 }
 
-static __attribute__((noinline)) void slave_pwm_irq_clear(void)
-{
-    /* Sega 32X Hardware Manual Supplement 2: double-write PWMI_CLR (0x2000401C),
-       toggle FRT TOCR bit 1 (0xFFFFFE17) for the SH7604 external-IRQ erratum,
-       and dummy-read 0x20004000 to flush the MARS bus bridge before RTE. */
-    volatile uint16_t *sys = (volatile uint16_t *)0x20004000u;
-    sys[14] = 0u;
-    sys[14] = 0u;
-    *(volatile uint8_t *)0xfffffe17u ^= 0x02u;
-    (void)sys[0];
-}
-
 static __attribute__((noinline)) void relax_pwm_bus(void)
 {
     /* Idle bus backoff when Slave SH-2 has no pending render job. */
@@ -581,12 +507,10 @@ static __attribute__((noinline)) void relax_pwm_bus(void)
     __asm__ volatile("1:\n\tdt %0\n\tbf 1b" : "+r"(n) :: "t");
 }
 
-/* Hardware 32X Slave PWM timer interrupt (IRL 6, vector 67): preempts Slave
-   render jobs every 2 PWM samples (11.025 kHz) so the 3-entry FIFO never starves. */
+/* The external interrupt entry acknowledges PWM (levels 6/7) before the refill. */
 __attribute__((interrupt_handler))
 void game_audio_pwm_isr(void)
 {
-    slave_pwm_irq_clear();
     volatile GameAudioService *service = service_address();
     if (service->park_request) return;
     GameAudio *audio = slave_active_audio;
@@ -656,12 +580,9 @@ _Noreturn void game_audio_slave_entry(void)
     slave_active_audio = &audio;
     slave_published = audio.written;
 #ifdef __sh__
-    /* Initialize FRT TOCR (Supplement 2), enable PWM INT with a 16-bit write
-       preserving ADCR.FM (bit 15), clear pending IRL 6, then publish READY. */
-    *(volatile uint8_t *)0xfffffe17u = 0xe2u;
+    /* FRT is configured by startup. Preserve FM while enabling the PWM IRQ. */
     *(volatile uint16_t *)0x20004000u =
         (uint16_t)((*(volatile uint16_t *)0x20004000u & 0x8000u) | 0x0001u);
-    slave_pwm_irq_clear();
     slave_irq_enable();
 #endif
     service->ready = SERVICE_READY;
@@ -692,7 +613,6 @@ _Noreturn void game_audio_slave_entry(void)
             slave_published = audio.written;
             service->map_held = 0;
 #ifdef __sh__
-            slave_pwm_irq_clear();
             slave_irq_enable();
 #endif
             continue;
@@ -706,7 +626,6 @@ _Noreturn void game_audio_slave_entry(void)
             while (service->park_request) {}
 #ifdef __sh__
             slave_cache_purge();
-            slave_pwm_irq_clear();
 #endif
             service->parked = 0;
 #ifdef __sh__
@@ -725,7 +644,6 @@ _Noreturn void game_audio_slave_entry(void)
 #ifndef __sh__
             game_audio_slave_pump();
 #endif
-            service->job_done = 1;
             service->job_pending = 0;
             continue;
         }

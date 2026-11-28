@@ -8,11 +8,17 @@
 #ifdef __sh__
 static __attribute__((noinline)) void raw_purge_ccr(volatile uint8_t *ccr)
 {
+    /* A PWM refill with the cache disabled can outlast its interrupt period
+       and repeatedly preempt the code that would re-enable the cache. */
+    uint32_t saved_sr;
+    __asm__ volatile("stc sr,%0\n\tldc %1,sr"
+                     : "=&r"(saved_sr) : "r"(UINT32_C(0xf0)) : "memory", "t");
     uint8_t saved = (uint8_t)(*ccr & 0xcfu);
     *ccr = (uint8_t)(saved & ~0x01u);
     *ccr = (uint8_t)((saved & ~0x01u) | 0x10u);
     *ccr = saved;
-    __asm__ volatile("nop\n\tnop\n\tnop\n\tnop" ::: "memory");
+    __asm__ volatile("nop\n\tnop\n\tnop\n\tnop\n\tldc %0,sr"
+                     :: "r"(saved_sr) : "memory", "t");
 }
 #endif
 

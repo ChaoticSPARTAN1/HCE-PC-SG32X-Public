@@ -277,6 +277,12 @@ def adapt_pad_host(source, *, stream=False):
             raise inputs.InputError('Host pad wait loop changed; mapper adaptation needs review')
         source = source.replace(target, replacement)
     if stream:
+        early_release = '        move.b #0,0xa15107\n'
+        gate = '        lea 0xa15120,a4\n'
+        if source.count(early_release) != 1 or source.count(gate) != 1:
+            raise inputs.InputError('Stream boot ownership gate needs review')
+        source = source.replace(early_release, '')
+        source = source.replace(gate, gate + '        bsr map_boot_sync\n')
         source = source.replace('        bsr bank_host_service',
                                 '        btst #6,8(a4)\n        beq 1f\n        bsr map_host_service\n'
                                 '        bra 2f\n1:      bsr bank_host_service\n2:')

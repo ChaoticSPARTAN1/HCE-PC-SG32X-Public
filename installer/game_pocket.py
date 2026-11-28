@@ -15,7 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 HOST_START, HOST_END = 0x800, 0x1000
 CHECKSUM = 0x18E
 ADAPTER = "runtime/game_banks/pocket_map_host.s"
-ADAPTER_SHA256 = "e6a3e475137b8bc3124c774c32703dc96474b51a8e9ab2151a79f09a8fc01b02"
+ADAPTER_SHA256 = "e1f10047970933054cd48f010deae4610b0a0369968e8fbeb2cdf9fedd43afdc"
+APPROVED_ADAPTERS = frozenset((ADAPTER_SHA256,
+    "e6a3e475137b8bc3124c774c32703dc96474b51a8e9ab2151a79f09a8fc01b02"))
 INCLUDES = (
     "diagnostic-navigation-timer/baseline/pad_service.s",
     "runtime/game_banks/bank_host.s",
@@ -108,10 +110,18 @@ def link(rom, receipt, work, cancelled=lambda: False, *, adapter_source=None):
     sources = receipt["sources"]
     includes = {Path(name).name: _read_checked(snapshot / name, sources.get(name)) for name in INCLUDES}
     if adapter_source is None:
-        if sources.get(ADAPTER) != ADAPTER_SHA256:
+        adapter_hash = sources.get(ADAPTER)
+        if adapter_hash not in APPROVED_ADAPTERS:
             raise inputs.InputError("Frozen launcher receipt has no pinned Pocket transport source")
         adapter_source = snapshot / ADAPTER
-    adapter = _read_checked(Path(adapter_source), ADAPTER_SHA256)
+    else:
+        try:
+            adapter_hash = _sha(Path(adapter_source).read_bytes())
+        except OSError as error:
+            raise inputs.InputError("Cannot read the pinned Pocket transport source") from error
+        if adapter_hash not in APPROVED_ADAPTERS:
+            raise inputs.InputError("Pocket transport source differs from its expected hash")
+    adapter = _read_checked(Path(adapter_source), adapter_hash)
     baseline_source = _read_checked(rom.parent / "banked-host.s", receipt["host_source_sha256"])
     pocket_source, count = MAP_INCLUDE.subn(rb'\1"pocket_map_host.s"\2', baseline_source)
     if count != 1:
@@ -140,7 +150,7 @@ def link(rom, receipt, work, cancelled=lambda: False, *, adapter_source=None):
         "sha256": digest,
         "bytes": len(output),
         "base_rom_sha256": receipt["sha256"],
-        "adapter_source_sha256": ADAPTER_SHA256,
+        "adapter_source_sha256": adapter_hash,
         "baseline_host_sha256": _sha(baseline),
         "pocket_host_sha256": _sha(pocket),
         "pocket_host_bytes": len(pocket),

@@ -1,3 +1,55 @@
+/* Wait in WRAM for an interrupted peripheral command before either SH2 can
+   inspect the mutable cartridge. A fatal handoff retains RV and enters only
+   the resident SH2 terminal reporter. */
+map_boot_sync:
+        movem.l d0-d3/d7/a3,-(sp)
+        ori.b #1,0xa15107
+        btst #0,0xa15107
+        beq map_boot_failed
+        lea 0xa130d1,a3
+        move.l #2000000,d7
+map_boot_wait:
+        move.w 3(a3),d1
+        andi.w #0xfff8,d1
+        cmpi.w #0x55a8,d1
+        bne map_boot_tick
+        move.w 3(a3),d1
+        andi.w #0xfffa,d1
+        cmpi.w #0x55a0,d1
+        beq map_boot_idle
+map_boot_tick:
+        subq.l #1,d7
+        bne map_boot_wait
+map_boot_failed:
+        move.w #0xa004,12(a4)
+        clr.l 4(a4)
+        clr.l 8(a4)
+        clr.l (a4)
+map_boot_park:
+        bra map_boot_park
+map_boot_idle:
+        move.b #0,(a3)
+        move.b #0,(a3)
+        move.w #2047,d7
+map_boot_drain:
+        move.w 1(a3),d1
+        andi.w #0x7ff,d1
+        beq map_boot_close
+        move.b (a3),d1
+        dbra d7,map_boot_drain
+        bra map_boot_failed
+map_boot_close:
+        move.b #0xce,d0
+        bsr map_host_command
+        bsr map_host_status
+        cmpi.w #0xff,d3
+        beq map_boot_failed
+        andi.b #0xfe,0xa15107
+        btst #0,0xa15107
+        bne map_boot_failed
+        movem.l (sp)+,d0-d3/d7/a3
+        rts
+
 /* WRAM service for read-only SD transfers into bounded cartridge RAM. */
 map_host_service:
         movem.l d0-d7/a0-a3,-(sp)

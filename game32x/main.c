@@ -750,25 +750,74 @@ static void present(Game *g, unsigned kind, const uint8_t *preview)
     while ((video[5] & 1) != g->bank) progress(g);
 }
 
-static void fail(Game *g, unsigned code)
+/* The terminal font and messages stay resident when cartridge reads are blocked. */
+static void diagnostic_text(const char *text, unsigned top, unsigned scale)
 {
-    g->running = 0;
-    menu_music(g, false);
-    game_audio_service_submit((GameAudioCommand){GAME_AUDIO_CLEAR_EFFECTS, 0, 0});
+    static const uint16_t glyphs[37] = {
+        0x7b6f, 0x749a, 0x73e7, 0x79e7, 0x49ed, 0x79cf, 0x7bcf, 0x4927,
+        0x7bef, 0x79ef, 0x5bea, 0x3aeb, 0x724f, 0x3b6b, 0x72cf, 0x12cf,
+        0x7b4f, 0x5bed, 0x7497, 0x7b24, 0x5aed, 0x7249, 0x5bfd, 0x5ffd,
+        0x7b6f, 0x13ef, 0x4f6f, 0x5aef, 0x79cf, 0x2497, 0x7b6d, 0x2b6d,
+        0x5fed, 0x5aad, 0x24ad, 0x72a7, 0x0000,
+    };
+    unsigned left = 16;
+    while (*text) {
+        unsigned c = (uint8_t)*text++;
+        unsigned index = c >= 'A' && c <= 'Z' ? c - 'A' + 10u :
+                         c >= '0' && c <= '9' ? c - '0' : 36u;
+        unsigned glyph = glyphs[index];
+        for (unsigned row = 0; row < 5; ++row)
+            for (unsigned col = 0; col < 3; ++col, glyph >>= 1) {
+                if (!(glyph & 1u)) continue;
+                for (unsigned y = 0; y < scale; ++y)
+                    for (unsigned x = 0; x < scale; ++x)
+                        pixels[(top + row * scale + y) * SCREEN_WIDTH +
+                               left + col * scale + x] = 253;
+            }
+        left += 4u * scale;
+    }
+}
+
+static _Noreturn void fail(Game *g, unsigned code)
+{
+    /* A failed transfer can leave RV asserted. Publish the code before touching
+       video and keep the entire terminal path independent of cartridge ROM. */
     comm[7] = (uint16_t)(0xf000u | code);
-    while (!(video[5] & 0x8000)) bench_timer_poll(&g->timer);
-    palette[253] = 0x7fff;
-    palette[254] = 0x001f;
+    g->running = 0;
+    *(volatile uint16_t *)0x20004030u = 0;
     line_table();
     for (unsigned i = 0; i < SCREEN_WIDTH * SCREEN_HEIGHT; ++i) pixels[i] = 254;
-    for (unsigned bit = 0; bit < 12; ++bit) {
-        if (!(code & (1u << bit))) continue;
-        for (unsigned y = 8; y < 16; ++y)
-            for (unsigned x = 0; x < 8; ++x) pixels[y * SCREEN_WIDTH + 8 + bit * 12 + x] = 253;
+    static const char messages[] =
+        "ASSET DATA INVALID\0"
+        "TIMER FAILED\0"
+        "MENU INIT FAILED\0"
+        "FRAME TIMEOUT\0"
+        "RENDER FAILED\0"
+        "AUDIO TIMEOUT\0"
+        "BANK SWITCH FAILED\0"
+        "SD MAP LOAD FAILED\0"
+        "MAP CHECK FAILED\0"
+        "RENDER TIMEOUT\0"
+        ;
+    static const uint8_t message_offsets[26] = {
+        0, 19, 0, 0, 0, 19, 0, 0, 32, 49, 63, 0, 0, 77, 0, 91, 0, 0, 0, 0, 0, 0, 77, 110, 129, 146
+    };
+    unsigned tens = code >= 20u ? 2u : code >= 10u;
+    char number[] = "ERROR 00";
+    number[6] = (char)('0' + tens);
+    number[7] = (char)('0' + code - tens * 10u);
+    diagnostic_text(number, 16, 6);
+    diagnostic_text(messages + message_offsets[code < 26u ? code : 0], 64, 3);
+    diagnostic_text("RESET CONSOLE", 104, 3);
+    for (unsigned tries = 0; tries < 262144u; ++tries) {
+        if (video[5] & 0x8000u) {
+            palette[253] = 0x7fff;
+            palette[254] = 0x001f;
+            break;
+        }
     }
-    g->palette_kind = 0;
-    present(g, 0, NULL);
-    for (;;) bench_timer_poll(&g->timer);
+    video[5] = (uint16_t)((video[5] & 1u) ^ 1u);
+    for (;;) {}
 }
 
 MAIN_COLD(percent)
@@ -855,12 +904,32 @@ static GameRenderDeferred slave_def_buf;
 static GameRenderDeferred master_def_buf;
 static uint32_t slave_scratch_buf[1412]; /* 5,648 B (>= 5,644 B) aligned Dual-SH-2 world scratch */
 
+typedef struct {
+    Game *game;
+    uint32_t start;
+} RenderWait;
+
+static void poll_render_job(void *context)
+{
+    const RenderWait *wait = context;
+    Game *g = wait->game;
+    bench_timer_poll(&g->timer);
+    /* A stalled peer can still own the framebuffer or scratch. Stop the match
+       before any of those resources can be reused. */
+    if (g->timer.ticks - wait->start >= 4u * g->ticks_per_second) fail(g, 25);
+}
+
+static void wait_for_render_job(Game *g)
+{
+    RenderWait wait = {g, g->timer.ticks};
+    game_audio_slave_wait_job(poll_render_job, &wait);
+}
+
 static void run_slave_world_job(void *ctx, uint32_t arg)
 {
     (void)arg;
     const SlaveWorldJob *j = (const SlaveWorldJob *)((uintptr_t)ctx | 0x20000000u);
     SlaveWorldJob local = *j;
-    if (!local.stage2) master_cache_purge();
     int rc;
     if (local.stage2) {
         rc = game_render_world_rect_stage2(local.scene, &local.camera, local.width, local.height,
@@ -929,7 +998,7 @@ fallback:
                                             pin, win, NULL, 0, master_def);
     bench_timer_poll(&g->timer);
     uint32_t master_st1 = g->timer.ticks - w_t0;
-    game_audio_slave_wait_job(bench_timer_poll, &g->timer);
+    wait_for_render_job(g);
     master_cache_purge();
     uint32_t all_st1 = g->timer.ticks - w_t0;
     if (width >= 48u && all_st1 > 8u) {
@@ -982,12 +1051,12 @@ fallback:
                                               0, mid_x, 0, height,
                                               col, dep, &timing, &g->textures, mode,
                                               (uint8_t)p, win, NULL, 0, master_def)) {
-                if (s_ran) game_audio_slave_wait_job(bench_timer_poll, &g->timer);
+                if (s_ran) wait_for_render_job(g);
                 return false;
             }
         }
         if (s_ran) {
-            game_audio_slave_wait_job(bench_timer_poll, &g->timer);
+            wait_for_render_job(g);
             master_cache_purge();
             if (slave_world_job_data.result) return false;
         }
@@ -1024,7 +1093,6 @@ static SlaveSkyJob slave_sky_job_data;
 static void run_slave_sky_job(void *ctx, uint32_t arg)
 {
     (void)arg;
-    master_cache_purge();
     SlaveSkyJob j = *(const SlaveSkyJob *)((uintptr_t)ctx | 0x20000000u);
     game_sky_draw_rect(j.sky, &j.camera, j.width, j.height, j.x0, j.x1, j.y0, j.y1,
                        j.tan_x, j.color, j.depth, NULL);
@@ -1087,7 +1155,6 @@ MAIN_HOT static void expand_band(const uint8_t *source, volatile uint32_t *desti
 static void run_slave_expand_job(void *ctx, uint32_t arg)
 {
     (void)arg;
-    master_cache_purge();
     SlaveExpandJob j = *(const SlaveExpandJob *)((uintptr_t)ctx | 0x20000000u);
     expand_band(j.src, j.dst, j.y0, j.y1, j.is_expand2, NULL);
 }
@@ -1106,7 +1173,6 @@ static SlaveHudJob slave_hud_job_data;
 static void run_slave_hud_job(void *ctx, uint32_t arg)
 {
     (void)arg;
-    master_cache_purge();
     SlaveHudJob j = *(const SlaveHudJob *)((uintptr_t)ctx | 0x20000000u);
     j.canvas.progress = NULL;
     j.canvas.context = NULL;
@@ -2509,7 +2575,7 @@ static bool draw_world(Game *g, const GameUi *ui, const GameUiCanvas *canvas)
                                        0, dual_sky ? master_x : width, 0, height,
                                        view_scene.tan_x, target.color, target.depth, &timing);
                 if (dual_sky) {
-                    game_audio_slave_wait_job(bench_timer_poll, &g->timer);
+                    wait_for_render_job(g);
                     master_cache_purge();
                 }
             } else {
@@ -2571,7 +2637,7 @@ static bool draw_world(Game *g, const GameUi *ui, const GameUiCanvas *canvas)
     bool dual_exp = game_audio_slave_submit_job(run_slave_expand_job, &slave_expand_job_data, 0) != 0;
     if (dual_exp && overlap_exp) progress_step(g, true);
     expand_band(color.data, destination, 0, dual_exp ? master_rows : rows, high, &timing);
-    if (dual_exp) game_audio_slave_wait_job(bench_timer_poll, &g->timer);
+    if (dual_exp) wait_for_render_job(g);
     GameUiViewport viewports[2];
     for (unsigned i = 0; i < views; ++i) {
         viewports[i] = (GameUiViewport){(uint16_t)(pad * scale),
@@ -2592,7 +2658,7 @@ static bool draw_world(Game *g, const GameUi *ui, const GameUiCanvas *canvas)
         bool dual_hud = game_audio_slave_submit_job(run_slave_hud_job, &slave_hud_job_data, 0) != 0;
         if (full) game_ui_draw_hud(ui, &g->ui_assets, canvas, viewports[0], &hud[0]);
         else game_ui_draw_hud_split(ui, &g->ui_assets, canvas, viewports[0], &hud[0], 2u);
-        if (dual_hud) game_audio_slave_wait_job(bench_timer_poll, &g->timer);
+        if (dual_hud) wait_for_render_job(g);
         else if (full) game_ui_draw_hud(ui, &g->ui_assets, canvas, viewports[1], &hud[1]);
         else game_ui_draw_hud_split(ui, &g->ui_assets, canvas, viewports[0], &hud[0], 1u);
         g->sim_defer = 0;
@@ -2768,16 +2834,12 @@ static void switch_map(Game *g, const RasterHooks *hooks, const GameUiCanvas *ca
     comm[7] = (uint16_t)(0x7000u | (unsigned)loading.screen << 8 | (++g->frames & 31u));
     if (!game_audio_service_hold_map()) fail(g, 22);
 
-    uint32_t bytes = 0, crc32 = 0;
-    if (!game_map_transport_load(map, map_index.maps[map], &g->timer, g->ticks_per_second, &bytes, &crc32))
-        fail(g, 23);
-    game_bank_after_map_transfer();
-
     GameCartridge cartridge;
     GameAudioBank audio;
-    if (!game_map_stream_open(&map_index, map, cartridge_rom, bytes, crc32, &cartridge))
-        fail(g, 24);
-    unsigned result = bind_map(g, cartridge, hooks, &audio);
+    unsigned result = game_map_transport_open(&map_index, map, cartridge_rom,
+                                               &g->timer, g->ticks_per_second, &cartridge);
+    if (result) fail(g, result);
+    result = bind_map(g, cartridge, hooks, &audio);
     if (result) fail(g, result);
     if (!game_audio_service_bind_map(&audio)) fail(g, 22);
 
@@ -2805,26 +2867,34 @@ void benchmark_main(void)
     unsigned ntsc = !!(video[0] & 0x8000);
     video[0] = 1;
     g->bank = (uint8_t)(video[5] & 1);
+#if GAME_STREAM
+    /* The host keeps RV asserted if an earlier DMA cannot be quiesced. */
+    if (comm[6] == 0xa004u) fail(g, GAME_MAP_IO_ERROR);
+#endif
     comm[7] = 0x1357;
-    /* Rendering owns the master DIVU. The divider falls back on software if unavailable. */
-    (void)divide_unit_init();
     if (!bench_timer_start(&g->timer)) fail(g, 1);
     GameCartridge cartridge;
     GameAudioBank audio_bank;
-    uint32_t cartridge_bytes = GAME_ROM_BYTES;
-#if GAME_STREAM
-    cartridge_bytes = *(const uint32_t *)(cartridge_rom + GAME_DIRECTORY_OFFSET + 8);
-#endif
-    if (!game_cartridge_open(cartridge_rom, cartridge_bytes, &cartridge)) fail(g, 2);
+#if !GAME_STREAM
+    if (!game_cartridge_open(cartridge_rom, GAME_ROM_BYTES, &cartridge)) fail(g, 2);
     unsigned result = bind_map(g, cartridge, &hooks, &audio_bank);
     if (result) fail(g, result);
+#endif
     if (!bench_timer_calibrate(&g->timer, ntsc, &calibration)) fail(g, 5);
     g->ticks_per_second = (calibration * (ntsc ? 60u : 50u) + 16) / 32;
     g->pad_sample_interval = g->ticks_per_second / 120u;
-    uint32_t available_maps = 1u << cartridge.map_id;
 #if GAME_STREAM
-    if (game_map_transport_index(&map_index, &g->timer, g->ticks_per_second))
-        available_maps = (1u << GAME_MAP_COUNT) - 1;
+    /* A reset may interrupt an in-place overlay write. Rebuild the first map
+       from the sidecar before executing a cartridge parser or binding assets. */
+    if (!game_map_transport_index(&map_index, &g->timer, g->ticks_per_second)) fail(g, GAME_MAP_IO_ERROR);
+    unsigned loaded = game_map_transport_open(&map_index, 0, cartridge_rom, &g->timer, g->ticks_per_second, &cartridge);
+    if (loaded) fail(g, loaded);
+    if (!game_map_transport_previews(map_index.preview_crc32, &g->timer, g->ticks_per_second)) fail(g, GAME_MAP_IO_ERROR);
+    uint32_t available_maps = (1u << GAME_MAP_COUNT) - 1;
+    unsigned result = bind_map(g, cartridge, &hooks, &audio_bank);
+    if (result) fail(g, result);
+#else
+    uint32_t available_maps = 1u << cartridge.map_id;
 #endif
     if (!game_ui_init(&g->ui, available_maps, cartridge.map_id)) fail(g, 8);
     g->ui.ctf_available = cartridge.assets[GAME_OBJECTIVES].data != NULL;

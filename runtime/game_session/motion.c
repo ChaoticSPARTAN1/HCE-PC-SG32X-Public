@@ -324,12 +324,8 @@ bool game_motion_move_crouched(void *context, ViewerFlightState *flight,
                    - Steep face (nz < cos(45 deg)): glancing wall hits slide along tangent;
                      head-on stair risers fall through to try_step_incline (which verifies flat tread). */
                 bool tried_step = hit.initial_overlap || normal_q30[2] >= 759250125;
-                if (tried_step &&
-                    try_step_incline(motion, orig, view.position, 24576, crouched, resolved)) {
-                    next.current.position[0] = resolved[0];
-                    next.current.position[1] = resolved[1];
-                    next.current.position[2] = resolved[2];
-                } else {
+                if (!tried_step ||
+                    !try_step_incline(motion, orig, view.position, 24576, crouched, resolved)) {
                     int32_t base[3] = {orig[0], orig[1], orig[2]};
                     if (!hit.initial_overlap && hit.fraction_q16 > 512u) {
                         uint32_t frac = hit.fraction_q16 - 256u;
@@ -372,10 +368,15 @@ bool game_motion_move_crouched(void *context, ViewerFlightState *flight,
                         resolved[1] = base[1];
                         resolved[2] = base[2];
                     }
-                    next.current.position[0] = resolved[0];
-                    next.current.position[1] = resolved[1];
-                    next.current.position[2] = resolved[2];
                 }
+                /* A clipped, interpolated point can round onto the solid side of a
+                   BSP plane even after its time of contact was backed off. */
+                const int32_t *destination = orig;
+                if ((resolved[0] != orig[0] || resolved[1] != orig[1] || resolved[2] != orig[2]) &&
+                    sweep_crouch(motion, resolved, resolved, crouched, &hit) && !hit.blocked)
+                    destination = resolved;
+                for (unsigned axis = 0; axis < 3; ++axis)
+                    next.current.position[axis] = destination[axis];
             }
         }
     }
