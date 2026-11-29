@@ -100,7 +100,7 @@ def check(directory, receipt_path=None):
                 receipt.get("cold_code_bytes") != len(cold) or
                 receipt.get("cold_code_sha256") != hashlib.sha256(cold).hexdigest()):
             raise ValueError("Fixed parser code disagrees with its linked artifacts")
-        regions["fixed_parsers"] = budget(len(cold), 0x35600 - 0x1F200)
+        regions["fixed_parsers"] = budget(len(cold), 0x35800 - 0x1F200)
     return {"fits": all(region["fits"] for region in regions.values()), "regions": regions}
 
 

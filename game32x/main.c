@@ -212,7 +212,7 @@ static bool match_vehicle_pos(void *context, unsigned index, int32_t pos[3])
     return game_vehicles_position((const GameVehicles *)context, index, pos);
 }
 
-static bool start_match(Game *g)
+static bool start_match(Game *g, uint32_t seed_clock)
 {
     MatchConfig config = g->profile;
     unsigned bots = g->ui.setup.bots;
@@ -268,7 +268,7 @@ static bool start_match(Game *g)
     }
     config.score_limit = g->ui.setup.score_limit * (config.mode == MATCH_ODDBALL || config.mode == MATCH_KOTH ? 60 : 1);
     config.time_limit_ticks = (uint32_t)g->ui.setup.minutes * 60 * MATCH_HZ;
-    config.seed = g->tick_time ^ (g->cart.map_id + 1);
+    config.seed = seed_clock ^ (g->cart.map_id + 1);
     GameSlice vehicles = g->cart.assets[GAME_VEHICLE_PLACEMENTS];
     if (!game_vehicles_open_mode(vehicles.data, vehicles.bytes, g->vehicle_rules, config.mode, false, &g->garage))
         return false;
@@ -623,7 +623,7 @@ static void update_match(Game *g)
                 return;
             }
 #endif
-            started = start_match(g);
+            started = start_match(g, g->tick_time);
             bench_timer_begin_epoch(&g->timer);
             g->sampled = g->tick_time = g->tick_credit = 0;
             if (!started) game_ui_match_failed(&g->ui);
@@ -2824,6 +2824,7 @@ __attribute__((noinline))
 static void switch_map(Game *g, const RasterHooks *hooks, const GameUiCanvas *canvas)
 {
     unsigned map = g->map_request - 1u;
+    uint32_t seed_clock = g->tick_time;
     g->running = 0;
     GameUi loading = g->ui;
     loading.screen = GAME_UI_LOADING;
@@ -2851,7 +2852,7 @@ static void switch_map(Game *g, const RasterHooks *hooks, const GameUiCanvas *ca
         g->pads[port].released = 0;
     }
     g->map_request = 0;
-    bool started = start_match(g);
+    bool started = start_match(g, seed_clock);
     if (!started) game_ui_match_failed(&g->ui);
     menu_music(g, game_ui_uses_menu_music(g->ui.screen));
     if (started) announce_match(&g->match.config);

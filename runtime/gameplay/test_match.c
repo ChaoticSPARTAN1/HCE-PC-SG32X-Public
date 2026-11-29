@@ -1356,6 +1356,46 @@ static void check_build090_sandbox(const MatchRules *rules, MatchConfig config, 
     assert(three_bot_route.route_checks < 20);
 }
 
+static void check_spawn_choices(const MatchRules *rules, MatchConfig config, MatchWorld world)
+{
+    MatchState state;
+    MatchCommand idle[MATCH_ACTORS] = {0};
+    ViewCamera sites[4];
+    const int distances[] = {0, 1, 10, 30};
+    unsigned observed = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        sites[i] = world.spawns[0];
+        sites[i].position[0] = distances[i] * 65536;
+    }
+    world.spawns = sites;
+    world.spawn_count = 4;
+    config.roles[0] = config.roles[1] = MATCH_HUMAN;
+    config.roles[2] = config.roles[3] = MATCH_INACTIVE;
+    assert(match_start(&state, rules, &world, &config));
+    assert(viewer_flight_initialize(&sites[0], &state.actors[1].flight) == VIEWER_FLIGHT_OK);
+    for (unsigned i = 0; i < 64; ++i) {
+        state.actors[0].alive = 0;
+        state.actors[0].respawn_ticks = 1;
+        match_step(&state, idle);
+        assert(state.actors[0].alive);
+        unsigned site = state.actors[0].bot_previous_waypoint;
+        assert(site == 2 || site == 3);
+        observed |= 1u << site;
+    }
+    assert(observed == ((1u << 2) | (1u << 3)));
+
+    /* With only one occupied legal site, retry once its occupant has left. */
+    state.world.spawn_count = 1;
+    state.actors[0].alive = 0;
+    state.actors[0].respawn_ticks = 1;
+    match_step(&state, idle);
+    assert(!state.actors[0].alive);
+    assert(viewer_flight_initialize(&sites[3], &state.actors[1].flight) == VIEWER_FLIGHT_OK);
+    match_step(&state, idle);
+    assert(state.actors[0].alive && state.actors[0].bot_previous_waypoint == 0);
+}
+
+
 int main(int argc, char **argv)
 {
     static const ViewCamera spawns[] = {
@@ -1388,6 +1428,7 @@ int main(int argc, char **argv)
     assert(match_profile_open(data, bytes, &config, &speed));
     assert(config.respawn_ticks == 150 && speed == 147456);
     free(data);
+    check_spawn_choices(&rules, config, world);
     check_serviced_steps_and_grenade_contact(&rules, config, world);
     data = read_packet(argv[3], &bytes);
     assert(match_pickups_open(data, bytes, pickups, MATCH_MAX_PICKUPS, &count));

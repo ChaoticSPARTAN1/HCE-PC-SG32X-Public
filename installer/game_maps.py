@@ -154,8 +154,9 @@ def _bake_one(folder, map_id, observation, expected, external, schemas, cancelle
         solid.trees[0], cancelled, solid.materials, leaf_clusters=solid.render_leaf_clusters)
     navigation, certificates, certificate_receipt = game_collision_certs.build(
         solid.trees[0], navigation, nodes, planes, source_placements.players, biped, cancelled)
+    grounded_starts = []
     spawns, accepted, rejected = packets.spawn_packet(
-        source_placements.players, biped, nodes, planes, cancelled, certificates)
+        source_placements.players, biped, nodes, planes, cancelled, certificates, solid.trees[0], grounded_starts)
     slayer = [i for i in accepted if packets.SLAYER_TYPES.intersection(source_placements.players[i]['game_types'])]
     if len(slayer) < 4:
         raise inputs.InputError('Fewer than four source Slayer starts pass the standing collision guard')
@@ -235,8 +236,8 @@ def _bake_one(folder, map_id, observation, expected, external, schemas, cancelle
             'runtime_included': False,
         },
         'spawns': {'source_count': len(source_placements.players), 'eligible_indices': accepted,
-                   'eligible_slayer_indices': slayer, 'rejected': rejected, 'record_bytes': 32,
-                   'position': 'Q16.16 original source start plus standing camera height',
+                   'eligible_slayer_indices': slayer, 'rejected': rejected, 'grounded': grounded_starts, 'record_bytes': 32,
+                   'position': 'Original XY and facing with standing camera height. Grounded rows rest the capsule on their original walkable face.',
                    'heading': 'uint32 full-turn yaw. Forward cos,sin,0 and right sin,-cos,0',
                    'mode_policy': 'Unchanged source enums. Slayer accepts 2, 12, 13 or 14. NONE alone excludes.'},
         'bvh': {'nodes': len(hierarchy.nodes), 'depth': hierarchy.max_depth, 'leaf_size': hierarchy.leaf_size},

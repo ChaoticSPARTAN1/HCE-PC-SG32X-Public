@@ -345,45 +345,48 @@ static uint8_t weapon_max_zoom(uint8_t weapon)
     return 0;
 }
 
-static bool spawn_actor(MatchState *state, unsigned actor_id)
+static unsigned overlapping_actor(const MatchState *, unsigned, const int32_t [3]);
+
+static bool spawn_actor(MatchState *state, unsigned actor_id,
+                        void (*service)(void *), void *context)
 {
     MatchActor *actor = &state->actors[actor_id];
-    unsigned i, chosen = MATCH_MAX_SPAWNS;
-    unsigned band_chosen = MATCH_MAX_SPAWNS, close_safe = MATCH_MAX_SPAWNS;
-    uint64_t best = 0, best_safe = UINT64_MAX;
-    uint32_t spacing = (uint32_t)state->rules->hit_radius_q16 * 2u / 256u;
-    const uint64_t safe_min2 = UINT64_C(1280) * 1280;  /* 5 world units in Q8 */
-    const uint64_t band_max2 = UINT64_C(5632) * 5632;  /* 22 world units in Q8 */
-    bool use_band = state->world.spawn_count > 4u;
-    for (i = 0; i < state->world.spawn_count; ++i) {
-        unsigned n = (i + state->spawn_cursor) % state->world.spawn_count;
+    const unsigned count = state->world.spawn_count;
+    uint8_t order[MATCH_MAX_SPAWNS];
+    unsigned i, chosen = MATCH_MAX_SPAWNS, best = 0;
+    bool teams = match_is_team(&state->config), has_friend = false;
+    for (i = 0; i < MATCH_ACTORS; ++i) {
+        if (i != actor_id && state->actors[i].alive && teams &&
+            state->config.teams[i] == state->config.teams[actor_id]) has_friend = true;
+    }
+    for (i = 0; i < count; ++i) order[i] = (uint8_t)i;
+    for (unsigned left = count; left > 0; --left) {
+        if (service && !((count - left) & 7u)) service(context);
+        /* Independent full-period 16-bit sequence leaves combat RNG untouched. */
+        state->spawn_random = (uint16_t)((uint32_t)state->spawn_random * 25173u + 13849u);
+        unsigned pick = ((uint32_t)state->spawn_random * left) >> 16;
+        unsigned n = order[pick];
+        order[pick] = order[left - 1u];
         if (state->config.mode == MATCH_CTF && state->world.spawn_teams[n] != state->config.teams[actor_id])
             continue;
         const int32_t *pos = state->world.spawns[n].position;
-        uint64_t nearest = UINT64_MAX;
-        unsigned other;
-        for (other = 0; other < MATCH_ACTORS; ++other) {
-            if (other != actor_id && state->actors[other].alive) {
-                uint64_t d = distance_squared(pos, state->actors[other].flight.current.position);
-                if (d < nearest) nearest = d;
-            }
+        unsigned rank = 2;
+        bool near_friend = false;
+        for (unsigned j = 0; j < MATCH_ACTORS; ++j) {
+            if (j == actor_id || !state->actors[j].alive) continue;
+            uint64_t distance = distance_squared(pos, state->actors[j].flight.current.position);
+            if (teams && state->config.teams[j] == state->config.teams[actor_id]) {
+                if (distance <= UINT64_C(1536) * 1536) near_friend = true;
+            } else if (distance < UINT64_C(1280) * 1280) rank = 1;
         }
-        if (nearest < (uint64_t)spacing * spacing) continue;
-        if (use_band && nearest >= safe_min2) {
-            if (band_chosen == MATCH_MAX_SPAWNS && nearest <= band_max2)
-                band_chosen = n;
-            if (nearest < best_safe) {
-                best_safe = nearest;
-                close_safe = n;
-            }
-        }
-        if (nearest > best) {
-            best = nearest;
-            chosen = n;
-        }
+        if (rank == 2 && (!has_friend || near_friend)) rank = 3;
+        if (rank <= best || overlapping_actor(state, actor_id, pos) != MATCH_NONE) continue;
+        if (state->world.vehicle_context && state->world.teleport_clear &&
+            !state->world.teleport_clear(state->world.context, state->world.vehicle_context, pos)) continue;
+        chosen = n;
+        best = rank;
+        if (rank == 3) break;
     }
-    if (band_chosen != MATCH_MAX_SPAWNS) chosen = band_chosen;
-    else if (close_safe != MATCH_MAX_SPAWNS) chosen = close_safe;
     if (chosen == MATCH_MAX_SPAWNS) return false;
     if (actor->deaths) {
         for (i = 0; i < MATCH_PROJECTILES; ++i) {
@@ -394,7 +397,6 @@ static bool spawn_actor(MatchState *state, unsigned actor_id)
         }
     }
     if (viewer_flight_initialize(&state->world.spawns[chosen], &actor->flight) != VIEWER_FLIGHT_OK) return false;
-    state->spawn_cursor = (uint16_t)((chosen + 1u) % state->world.spawn_count);
     actor->alive = 1;
     actor->tracker_motion = 0;
     actor->teleport_delay = actor->teleport_blocked = actor->telefrag_ticks = 0;
@@ -709,7 +711,7 @@ bool match_start(MatchState *state, const MatchRules *rules,
     state->map_has_frag = (uint8_t)has_frag;
     state->map_has_plasma = (uint8_t)has_plasma;
     state->random = config->seed ? config->seed : 1;
-    state->spawn_cursor = (uint16_t)(random_word(state) % world->spawn_count);
+    state->spawn_random = (uint16_t)random_word(state);
     state->winner = MATCH_NONE;
     state->flag_release_owner[0] = state->flag_release_owner[1] = MATCH_NONE;
     if (config->mode == MATCH_CTF) {
@@ -729,7 +731,7 @@ bool match_start(MatchState *state, const MatchRules *rules,
     }
     for (i = 0; i < MATCH_ACTORS; ++i) {
         state->actors[i].role = config->roles[i];
-        if (config->roles[i] != MATCH_INACTIVE && !spawn_actor(state, i)) {
+        if (config->roles[i] != MATCH_INACTIVE && !spawn_actor(state, i, NULL, NULL)) {
             state->rules = NULL;
             return false;
         }
@@ -3176,7 +3178,7 @@ void match_step_serviced(MatchState *state, const MatchCommand commands[MATCH_AC
                 if (actor->role == MATCH_HUMAN && remaining <= 3 * MATCH_HZ && remaining % MATCH_HZ == 0)
                     event(state, MATCH_EVENT_RESPAWN_COUNTDOWN, i, MATCH_NONE, MATCH_NONE);
             }
-            if (!actor->respawn_ticks) spawn_actor(state, i);
+            if (!actor->respawn_ticks) spawn_actor(state, i, service, context);
         }
         if (!actor->alive) continue;
         previous[i][0] = actor->flight.current.position[0];

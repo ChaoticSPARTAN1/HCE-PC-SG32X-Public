@@ -327,7 +327,7 @@ typedef struct MatchState {
     MatchWorld world;
     MatchConfig config;
     uint32_t tick, sequence, random;
-    uint16_t spawn_cursor;
+    uint16_t spawn_random;
     uint8_t phase, winner, event_head, event_count, grenade_blast_head;
     MatchFlag flags[2];
     uint8_t flag_release_owner[2];

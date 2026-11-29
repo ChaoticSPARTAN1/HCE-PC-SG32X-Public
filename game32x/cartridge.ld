@@ -29,7 +29,7 @@ SECTIONS {
     *(.text.game_motion_*) *(.text.game_controls_*)
     *(.text.world_weapon_fx_draw*)
   }
-  ASSERT(SIZEOF(.romtext) > 0 && SIZEOF(.romtext) <= 0x16400, "Cartridge parser slot exceeded")
+  ASSERT(SIZEOF(.romtext) > 0 && SIZEOF(.romtext) <= 0x16600, "Cartridge parser slot exceeded")
   . = 0x06000000;
   .text : { KEEP(*(.vectors)) *(.text*) *(.rodata*) *(.data*) }
   . = ALIGN(4); __load_end = .;

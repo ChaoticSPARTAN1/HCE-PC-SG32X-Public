@@ -71,6 +71,28 @@ class TestSourceCertificates(unittest.TestCase):
         self.assertGreaterEqual(combined.norm**2,2*q*q)
         self.assertFalse(combined.separates((0,0,0),1,0))
 
+    def test_incline_separator_covers_both_ends_of_a_low_overhang(self):
+        # This solid corner occupies x <= 0, z >= 0. A sphere can travel up
+        # a 1:2 slope alongside it while its axis-aligned supports overlap.
+        cert = game_collision_certs
+        q = cert.ONE
+        original = ((1., 0., 0., 0.), (0., 0., -1., 0.))
+        rows = (cert.Constraint(0, 1, 0, (q, 0, 0)),
+                cert.Constraint(1, 1, 0, (0, 0, -q)))
+        step = (4096, 0, 2048)
+        selected, weights = next(cert._incline_weights(rows, step))
+        axis = cert._source_axis(selected, weights, original)
+        # The corner distance is > 0.2 at both endpoints. Each individual
+        # source plane alone fails the padded radius test at the first point.
+        radius = 13112
+        start = (7864, 0, -11797)
+        end = tuple(x + dx for x, dx in zip(start, step))
+        self.assertLess(max(start[0], -start[2]), radius)
+        self.assertTrue(axis.separates(start, radius, 0))
+        self.assertTrue(axis.separates(end, radius, 0))
+        self.assertFalse(axis.separates((256, 0, -256), radius, 0))
+        self.assertEqual(list(cert._incline_weights(rows, (0, 1, 0))), [])
+
     def test_nominal_enclosure_and_source_plane_quantization(self):
         # The rounded x=0 plane touches the outer margin of the first sphere.
         # The author placed the plane 0.375 Q16 units farther away. The second

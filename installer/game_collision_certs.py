@@ -250,14 +250,48 @@ def _polygon_center(vertices):
     return None
 
 
-def _samples(tree, starts, biped, edges, cancelled):
+def _incline_samples(vertices, center, x, y, radius, point):
+    # Sample bounded sections of an uphill path on the finite source polygon.
+    horizontal = math.hypot(x, y)
+    if horizontal < .0001:
+        return
+    spacing = radius / (2 * UNIT)
+    for a, b in zip(vertices, vertices[1:] + vertices[:1]):
+        mx, my = (a[0] + b[0]) * .5, (a[1] + b[1]) * .5
+        length = math.dist((mx, my), center)
+        count = min(64, math.ceil(length / spacing))
+        span = min(spacing, length)
+        for index in range(count):
+            t = (index + .5) / count
+            px = mx + t * (center[0] - mx)
+            py = my + t * (center[1] - my)
+            origin = point(px, py)
+            end = point(px - span * x / horizontal, py - span * y / horizontal)
+            yield origin, tuple(b - a for a, b in zip(origin, end))
+
+
+def _incline_weights(active, step):
+    # Opposing projections permit a nonnegative combination perpendicular to
+    # travel. Its outward-rounded bound still has to clear the whole capsule.
+    for first, second in combinations(active, 2):
+        u = _dot(first.normal, step)
+        v = _dot(second.normal, step)
+        if u * v >= 0:
+            continue
+        divisor = max(abs(u), abs(v))
+        weights = round(abs(v) * 65535 / divisor), round(abs(u) * 65535 / divisor)
+        if min(weights) > 0:
+            yield (first, second), weights
+
+
+def _samples(tree, starts, biped, kind, cancelled):
     eye = biped['eye_to_center_q16']
     half = biped['halfsegment_q16']
     radius = biped['radius_q16']
-    if not edges:
+    if kind == 'center':
         for start in starts:
             x, y, z = start['position']
-            yield round(x * UNIT), round(y * UNIT), round((z + biped['standing camera height']) * UNIT)
+            yield (round(x * UNIT), round(y * UNIT), round((z + biped['standing camera height']) * UNIT)), None
     for i, surface in enumerate(tree.surfaces):
         inputs._check_cancel(cancelled)
         raw = surface[0]
@@ -272,8 +306,11 @@ def _samples(tree, starts, biped, edges, cancelled):
         def point(a, b):
             top = (d-x*a-y*b)*UNIT/z + eye + half + 256 + radius*math.sqrt(x*x+y*y+z*z)/z
             return round(a * UNIT), round(b * UNIT), round(top)
-        if not edges:
-            yield point(*center)
+        if kind == 'center':
+            yield point(*center), None
+            continue
+        if kind == 'incline':
+            yield from _incline_samples(vertices, center, x, y, radius, point)
             continue
         for a, b in zip(vertices, vertices[1:] + vertices[:1]):
             for phase in (0, .5):
@@ -284,7 +321,7 @@ def _samples(tree, starts, biped, edges, cancelled):
                     continue
                 for inset in (.05, .2, .35, .55):
                     t = min(length, inset)/length
-                    yield point(px + t*dx, py + t*dy)
+                    yield point(px + t*dx, py + t*dy), None
 
 
 def _validate_tree(tree, nodes, cancelled):
@@ -334,13 +371,14 @@ def build(tree, packet, nodes, planes, starts, biped, cancelled):
     seen = set()
     source_enclosed, enclosure_error = _source_enclosure(planes, tree.planes, margin, cancelled)
     source_record_count = 0
-    passes = [(False, False, False), (True, False, False), (False, True, False)]
+    passes = [('center', False, False), ('edges', False, False), ('center', True, False)]
     if source_enclosed:
-        passes.append((False, True, True))
-    for edges, refine_active, source_proof in passes:
+        passes.append(('center', True, True))
+    passes.append(('incline', True, source_enclosed))
+    for kind, refine_active, source_proof in passes:
         if refine_active:
             seen.clear()
-        for eye in _samples(tree, starts, biped, edges, cancelled):
+        for eye, step in _samples(tree, starts, biped, kind, cancelled):
             inputs._check_cancel(cancelled)
             if eye in seen:
                 continue
@@ -348,6 +386,9 @@ def build(tree, packet, nodes, planes, starts, biped, cancelled):
             center = (*eye[:2], eye[2] - biped['eye_to_center_q16'])
             if any(abs(v) > 2048*UNIT for v in center):
                 continue
+            endpoints = (center,) if step is None else (
+                tuple(a-b for a, b in zip(center, step)), center,
+                tuple(a+b for a, b in zip(center, step)))
             stack = [(0, (), 0)]
             visits = 0
             while stack:
@@ -360,7 +401,7 @@ def build(tree, packet, nodes, planes, starts, biped, cancelled):
                     if parent[1] == parent[2]:
                         continue
                     rows = records.setdefault(edge, [])
-                    if len(rows) >= 8 or any(axis.separates(center, radius, half) for axis in rows):
+                    if len(rows) >= 8 or any(all(axis.separates(p, radius, half) for p in endpoints) for axis in rows):
                         continue
                     active = [r for r in path if -r.projection < (radius+3500)*ONE + half*abs(r.normal[2])]
                     limit = 32 if refine_active else 14
@@ -374,8 +415,12 @@ def build(tree, packet, nodes, planes, starts, biped, cancelled):
                             projection = _dot(normal, center) - row.sign * original[3] * ONE * UNIT
                             original_rows.append(Constraint(row.plane, row.sign, projection, normal))
                         active = original_rows
-                    candidates = (_active_weights(active, half, cancelled) if refine_active else
-                                  _candidate_weights(active, radius, half, not edges, cancelled))
+                    if step is not None:
+                        candidates = _incline_weights(active, step)
+                    elif refine_active:
+                        candidates = _active_weights(active, half, cancelled)
+                    else:
+                        candidates = _candidate_weights(active, radius, half, kind == 'center', cancelled)
                     for selected, weights in candidates:
                         normal = tuple(sum(r.normal[j] * w for r, w in zip(selected, weights)) for j in range(3))
                         gap = sum(r.projection * w for r, w in zip(selected, weights)) - half*abs(normal[2])
@@ -387,7 +432,7 @@ def build(tree, packet, nodes, planes, starts, biped, cancelled):
                             axis = _certify(selected, weights, planes, tree.planes, bounds)
                             if refine_active and (axis is None or not axis.separates(center, radius, half)):
                                 axis = _combined_axis(selected, weights, planes, tree.planes)
-                        if axis and axis.separates(center, radius, half):
+                        if axis and all(axis.separates(p, radius, half) for p in endpoints):
                             rows.append(axis)
                             source_record_count += source_proof
                             parents_digest.update(struct.pack('>IH', edge, len(selected)))

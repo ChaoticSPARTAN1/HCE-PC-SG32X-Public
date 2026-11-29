@@ -41,10 +41,12 @@ def biped_camera(document, schemas):
         raise inputs.InputError("Source multiplayer biped is missing")
     biped = schemas.layout('Biped')
     fields = ('camera field of view', 'standing camera height', 'crouching camera height',
-              'standing collision height', 'collision radius')
+              'standing collision height', 'collision radius', 'maximum slope angle')
     values = {name: struct.unpack('<f', document.read_tag(tag.address + biped.field(name).offset, 4))[0]
               for name in fields}
     world._finite(tuple(values.values()))
+    if not 0 <= values['maximum slope angle'] < math.pi/2:
+        raise inputs.InputError('Source biped maximum walkable slope is invalid')
     radius, height = values['collision radius'], values['standing collision height']
     eye = values['standing camera height']
     if not 0 < radius <= height / 2 or not 0 < eye <= height or not 0 < values['camera field of view'] < math.pi:
@@ -173,7 +175,95 @@ def camera_for_start(start, biped):
     return (*eye, sine, -cosine, 0, 0, 0, Q30, cosine, sine, 0)
 
 
-def spawn_packet(starts, biped, nodes, planes, cancelled, certificates=None):
+def _spawn_floor_faces(tree, minimum_normal_z, cancelled):
+    floors = []
+    surfaces = []
+    for i, surface in enumerate(tree.surfaces):
+        inputs._check_cancel(cancelled)
+        plane = surface[0] & 0x7fffffff
+        sign = -1 if surface[0] & 0x80000000 else 1
+        nx, ny, nz, distance = (sign * v for v in tree.planes[plane])
+        norm = math.sqrt(nx * nx + ny * ny + nz * nz)
+        if nz == 0:
+            continue
+        vertices = tuple(pt[:2] for _, pt in tree.polygon_vertices(i, cancelled))
+        xs, ys = zip(*vertices)
+        face = (i, plane, nx / norm, ny / norm, nz / norm, distance / norm,
+                      (min(xs), max(xs), min(ys), max(ys)), vertices)
+        surfaces.append(face)
+        if nz >= minimum_normal_z * norm:
+            floors.append(face)
+    return floors, surfaces
+
+
+def _inside_spawn_floor(x, y, vertices):
+    positive = negative = False
+    for (x0, y0), (x1, y1) in zip(vertices, vertices[1:] + vertices[:1]):
+        cross = (x1-x0) * (y-y0) - (y1-y0) * (x-x0)
+        positive |= cross > 0
+        negative |= cross < 0
+        if positive and negative:
+            return False
+    return positive or negative
+
+
+def _grounded_spawn(start, eye, biped, faces, nodes, planes, certificates):
+    x, y, foot = start['position']
+    radius = biped['radius_q16']
+    nearest = None
+    floors, surfaces = faces
+    for face in floors:
+        index, plane, nx, ny, nz, d, (xmin, xmax, ymin, ymax), polygon = face
+        if not xmin <= x <= xmax or not ymin <= y <= ymax or not _inside_spawn_floor(x, y, polygon):
+            continue
+        floor = (d - nx*x - ny*y) / nz
+        key = (abs(floor-foot), index)
+        if nearest is None or key < nearest[0]:
+            nearest = (key, face, floor)
+    if nearest is None:
+        return None
+    _, (index, plane, nx, ny, nz, _, _, polygon), floor = nearest
+    if floor > foot:
+        max_step = (radius / 65536) * (1 / math.cos(biped['maximum slope angle']) - 1)
+        if floor - foot > max_step:
+            return None
+        # A below-floor marker can settle on this face only with an unobstructed vertical projection.
+        for _, other, ax, ay, az, offset, bounds, outline in surfaces:
+            if other == plane:
+                continue
+            x0, x1, y0, y1 = bounds
+            if x0 <= x <= x1 and y0 <= y <= y1 and _inside_spawn_floor(x, y, outline):
+                height = (offset - ax*x - ay*y) / az
+                if foot < height < floor:
+                    return None
+    xq, yq = eye[0] / 65536, eye[1] / 65536
+    rr = (radius + NAV_MARGIN) / 65536
+    if not _inside_spawn_floor(xq - rr*nx, yq - rr*ny, polygon):
+        return None
+    # The lower sphere is tangent to the finite inclined face. Keep authored XY and heading.
+    # Quantize outward both against the original plane and its stored Q30 counterpart.
+    z = ((floor - ((xq-x)*nx + (yq-y)*ny) / nz) * 65536 +
+         (radius + NAV_MARGIN) / nz + biped['halfsegment_q16'] + biped['eye_to_center_q16'])
+    qx, qy, qz, qd = planes[plane]
+    if qz < 0:
+        qx, qy, qz, qd = -qx, -qy, -qz, -qd
+    if qz <= 0:
+        return None
+    min_center = (qd*Q30 - qx*eye[0] - qy*eye[1] + (radius+NAV_MARGIN)*Q30) // qz + 1
+    raised = max(math.ceil(z) + 1, min_center + biped['halfsegment_q16'] + biped['eye_to_center_q16'])
+    candidate = (eye[0], eye[1], raised)
+    if raised <= eye[2] or not _standing_clear(nodes, planes, candidate, biped, certificates):
+        return None
+    # The nearby lower stationary pose must already touch the same floor's expanded halfspace.
+    # This is the vertical quantization difference between source and serialized supports.
+    lower = (eye[0], eye[1], min_center + biped['halfsegment_q16'] + biped['eye_to_center_q16'] - 1)
+    if _standing_clear(nodes, planes, lower, biped, certificates):
+        return None
+    return candidate, index, plane
+
+
+def spawn_packet(starts, biped, nodes, planes, cancelled, certificates=None, tree=None, grounded=None):
+    floors = None
     rows, accepted, rejected = [], [], []
     for index, start in enumerate(starts):
         inputs._check_cancel(cancelled)
@@ -182,8 +272,16 @@ def spawn_packet(starts, biped, nodes, planes, cancelled, certificates=None):
             continue
         eye = camera_for_start(start, biped)[:3]
         if not _standing_clear(nodes, planes, eye, biped, certificates):
-            rejected.append({'index': index, 'reason': 'Standing capsule does not clear the NCB1 guard'})
-            continue
+            if tree is not None and floors is None:
+                floors = _spawn_floor_faces(tree, math.cos(biped['maximum slope angle']), cancelled)
+            support = _grounded_spawn(start, eye, biped, floors, nodes, planes, certificates) if floors else None
+            if not support:
+                rejected.append({'index': index, 'reason': 'No clear standing capsule at the authored start or its walkable support'})
+                continue
+            supported_eye, face, plane = support
+            if grounded is not None:
+                grounded.append({'index': index, 'face': face, 'plane': plane, 'lift_q16': supported_eye[2] - eye[2]})
+            eye = supported_eye
         yaw = round(start['facing'] / math.tau * (1 << 32)) & 0xFFFFFFFF
         rows.append(struct.pack('>3iIhh4HI', *eye, yaw, start['bsp'], start['team'],
                                 *start['game_types'], index))

@@ -18,12 +18,12 @@ from . import game_banks, game_maps_packets, inputs, motion_tracker, muzzle_fx, 
 ROOT = Path(__file__).resolve().parents[1]
 DIRECTORY_OFFSET = 0x1F000
 COLD_CODE_OFFSET = 0x1F200
-DATA_OFFSET = 0x35600
+DATA_OFFSET = 0x35800
 PROGRAM_OFFSET = 0x1000
 ROM_LIMIT = 0x400000
 STARTUP_BYTES = 0x410
 STARTUP_SHA256 = "1560453ebb511bfbec67be147c0c067f926c4012659bf8bf65d9478ae2ac7103"
-BUILD_VERSION = 109
+BUILD_VERSION = 110
 ASSETS = {name: i for i, name in enumerate(("world", "textures", "hierarchy", "collision",
                                            "spawns", "rules", "ui", "audio", "sprites", "profile", "pickups",
                                            "sprite_dimensions", "first_person", "pose_schedule",
@@ -243,11 +243,18 @@ def prepare(map_id, packets, cancelled=lambda: False, *, force_banked=False, str
         raise inputs.InputError("Hierarchy packet dimensions are invalid")
     if not 1 <= spawns <= 256 or spawn["bytes"] != 16 + 32 * spawns:
         raise CartridgeLimit(f"Map {map_id} spawn table exceeds the match profile")
+    # Each match loads only the selected game mode's authored camera list.
+    mode_counts = [0, 0, 0, 0]
+    for i in range(spawns):
+        team, *types = struct.unpack_from(">h4H", image, spawn["offset"] + 16 + i * 32 + 18)
+        for mode, accepted in enumerate(((2, 12, 13, 14), (1, 12), (3, 12, 13, 14), (4, 12, 13, 14))):
+            if (mode != 1 or team in (0, 1)) and any(t in accepted for t in types):
+                mode_counts[mode] += 1
     dimensions = {"WORLD_VERTEX_COUNT": vertices, "WORLD_TRIANGLE_COUNT": faces,
                   "WORLD_BVH_NODE_COUNT": nodes, "WORLD_BVH_DEPTH": depth,
                   "GAME_BVH_COMPACT": int(compact),
                   "GAME_WORLD_COMPACT": int(compact_world), "GAME_WORLD_GROUP_FACES": game_maps_packets.WORLD_GROUP_FACES,
-                  "GAME_SPAWN_CAPACITY": spawns, "GAME_ROM_BYTES": len(image), "GAME_BANKED": int(banked)}
+                  "GAME_SPAWN_CAPACITY": max(1, *mode_counts), "GAME_ROM_BYTES": len(image), "GAME_BANKED": int(banked)}
     return image, verified, dimensions
 
 

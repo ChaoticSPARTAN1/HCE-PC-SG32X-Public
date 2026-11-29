@@ -173,7 +173,7 @@ bool game_spawns_open_mode(const uint8_t *data, uint32_t bytes, const GameMotion
         read_be32(data + 8) != bytes || (bytes - 16) % 32)
         return false;
     records = read_be32(data + 12);
-    if (records != (bytes - 16) / 32 || records > capacity) return false;
+    if (records != (bytes - 16) / 32 || records > MATCH_MAX_SPAWNS) return false;
     unsigned source_mode = mode == MATCH_SLAYER ? 2u : mode == MATCH_CTF ? 1u :
                            mode == MATCH_ODDBALL ? 3u : 4u;
     for (uint32_t i = 0; i < records; ++i) {
@@ -188,7 +188,7 @@ bool game_spawns_open_mode(const uint8_t *data, uint32_t bytes, const GameMotion
             eligible |= type == 12 || type == source_mode || (mode != MATCH_CTF && (type == 13 || type == 14));
         }
         if (!eligible || (ctf_teams && team > 1)) continue;
-        if (!spawn_camera(record, &camera) ||
+        if (used >= capacity || !spawn_camera(record, &camera) ||
             !sweep(motion, camera.position, camera.position, &hit) || hit.blocked)
             return false;
         if (ctf_teams) ctf_teams[used] = (uint8_t)team;
@@ -208,6 +208,9 @@ bool game_spawns_open(const uint8_t *data, uint32_t bytes, const GameMotion *mot
 
 static bool sweep_crouch(const GameMotion *motion, const int32_t start[3], const int32_t end[3],
                          bool crouched, NavCollisionHit *hit);
+
+/* The owned cyborg_mp biped stores its cosine maximum slope angle as float32. */
+enum { WALKABLE_NORMAL_Z_Q30 = 759250112 };
 
 static bool try_step_incline(const GameMotion *motion, const int32_t start[3],
                              const int32_t goal[3], int32_t lift, bool crouched, int32_t out[3])
@@ -239,10 +242,9 @@ static bool try_step_incline(const GameMotion *motion, const int32_t start[3],
     if (!sweep_crouch(motion, moved, settle, crouched, &dn_hit)) return false;
     if (dn_hit.blocked) {
         if (dn_hit.initial_overlap) return false;
-        /* Halo CE cyborg_mp.bipd max walkable slope: cos(45 deg) = 759250125 in Q30. */
         int32_t dn_norm[3] = {0, 0, INT32_C(1073741824)};
         (void)nav_collision_material(motion->tree, &dn_hit, dn_norm);
-        if (dn_norm[2] < 759250125) return false;
+        if (dn_norm[2] < WALKABLE_NORMAL_Z_Q30) return false;
         int32_t drop = (int32_t)(((uint64_t)(uint32_t)(lift + 2048) * dn_hit.fraction_q16) >> 16);
         if (drop > SKIN_Q16) moved[2] -= drop - SKIN_Q16;
     } else {
@@ -278,9 +280,8 @@ static bool try_wall_slide(const GameMotion *motion, const int32_t base[3],
     return false;
 }
 
-/* Divide the inward dot magnitude by the squared horizontal normal.
-   Only a small quotient is needed for one movement tick. */
-static __attribute__((noinline)) uint32_t slide_coefficient(uint64_t magnitude, uint32_t norm)
+/* The fixed-point dot products for one movement tick have small quotients. */
+static __attribute__((noinline)) uint32_t movement_quotient(uint64_t magnitude, uint32_t norm)
 {
     uint64_t divisor = norm;
     uint32_t bit = 1, quotient = 0;
@@ -344,9 +345,23 @@ bool game_motion_move_crouched(void *context, ViewerFlightState *flight,
                    - Walkable incline (nz >= cos(45 deg)): 1 lifted step-up (24576 = 0.375u).
                    - Steep face (nz < cos(45 deg)): glancing wall hits slide along tangent;
                      head-on stair risers fall through to try_step_incline (which verifies flat tread). */
-                bool tried_step = hit.initial_overlap || normal_q30[2] >= 759250125;
+                bool tried_step = hit.initial_overlap || normal_q30[2] >= WALKABLE_NORMAL_Z_Q30;
                 if (!tried_step ||
                     !try_step_incline(motion, orig, view.position, 24576, crouched, resolved)) {
+                    /* The stair lift can hit a low ceiling even when the
+                       walkable plane has room for an ascending capsule. */
+                    if (tried_step && !hit.initial_overlap) {
+                        int64_t rise = (int64_t)(orig[0] - view.position[0]) * normal_q30[0]
+                                     + (int64_t)(orig[1] - view.position[1]) * normal_q30[1];
+                        if (rise > 0) {
+                            NavCollisionHit diagonal;
+                            resolved[0] = view.position[0];
+                            resolved[1] = view.position[1];
+                            resolved[2] = orig[2] + 1 + (int32_t)movement_quotient((uint64_t)rise, normal_q30[2]);
+                            if (sweep_crouch(motion, orig, resolved, crouched, &diagonal) && !diagonal.blocked)
+                                goto validate_contact;
+                        }
+                    }
                     int32_t base[3] = {orig[0], orig[1], orig[2]};
                     if (!hit.initial_overlap && hit.fraction_q16 > 512u) {
                         uint32_t frac = hit.fraction_q16 - 256u;
@@ -366,7 +381,7 @@ bool game_motion_move_crouched(void *context, ViewerFlightState *flight,
                         int32_t sdx = rem_x, sdy = rem_y;
                         if (dot < 0) {
                             /* An inclined wall's XY normal has length below one. */
-                            int32_t along = -(int32_t)slide_coefficient((uint64_t)-dot, (uint32_t)(hlen2 >> 30));
+                            int32_t along = -(int32_t)movement_quotient((uint64_t)-dot, (uint32_t)(hlen2 >> 30));
                             sdx -= (int32_t)(((int64_t)along * normal_q30[0]) >> 30);
                             sdy -= (int32_t)(((int64_t)along * normal_q30[1]) >> 30);
                         }
@@ -392,6 +407,7 @@ bool game_motion_move_crouched(void *context, ViewerFlightState *flight,
                         resolved[2] = base[2];
                     }
                 }
+validate_contact:
                 /* A clipped, interpolated point can round onto the solid side of a
                    BSP plane even after its time of contact was backed off. */
                 const int32_t *destination = orig;
