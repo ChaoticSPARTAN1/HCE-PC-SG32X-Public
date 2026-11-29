@@ -268,7 +268,7 @@ unsigned game_bvh_near_leaf(GameNearCursor *cursor, const WorldBvh *bvh, const V
         const uint8_t *raw = bvh->data + 64 + node * BVH_NODE_BYTES;
         CullAabb box_buf;
         const CullAabb *box = near_bvh_box_ptr(raw, &box_buf);
-        if (!(cursor->node_service++ & 63u)) progress(hooks);
+        if (!(cursor->node_service++ & 15u)) progress(hooks);
         unsigned second = bvh_index(raw + 24 + BVH_INDEX_BYTES);
         int is_branch = !(second & BVH_LEAF);
         if (planes) {

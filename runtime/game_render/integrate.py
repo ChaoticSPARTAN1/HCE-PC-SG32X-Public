@@ -5546,13 +5546,13 @@ static RENDER_SCENE_HOT int world_render_band_exec(const WorldScene *s, const Vi
         }}
         if (i >= tri_count) break;
 
+        if (!(face_service++ & 7u)) progress(hooks);
         const uint8_t *raw = tri_base + (i << 4);
         if (is_wld9 && leaf_min_size && raw[11] && raw[11] < leaf_min_size) {{
             if (bvh_size_sorted) leaf_rem = 0;
             continue;
         }}
 {wld9_cull}
-        if (!(face_service++ & 63u)) progress(hooks);
         GameRenderVertex *vslots[3];
         GameRenderVertex alias_slots[2];
         uint32_t keys[3];

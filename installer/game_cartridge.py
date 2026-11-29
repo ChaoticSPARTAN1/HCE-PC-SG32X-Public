@@ -23,7 +23,7 @@ PROGRAM_OFFSET = 0x1000
 ROM_LIMIT = 0x400000
 STARTUP_BYTES = 0x410
 STARTUP_SHA256 = "1560453ebb511bfbec67be147c0c067f926c4012659bf8bf65d9478ae2ac7103"
-BUILD_VERSION = 108
+BUILD_VERSION = 109
 ASSETS = {name: i for i, name in enumerate(("world", "textures", "hierarchy", "collision",
                                            "spawns", "rules", "ui", "audio", "sprites", "profile", "pickups",
                                            "sprite_dimensions", "first_person", "pose_schedule",
