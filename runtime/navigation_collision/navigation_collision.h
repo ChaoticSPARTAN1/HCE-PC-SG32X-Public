@@ -10,8 +10,11 @@ typedef struct {uint32_t blocked,fraction_q16,initial_overlap,visited;int32_t en
 /* NCB1 or NCB2 big-endian packet; NCB2 preserves non-solid leaf indices and
  * appends a leaf-to-cluster uint16 table (0xFFFF = unmapped).
  * The validated packet must remain immutable and alive. Invalid calls preserve out. */
+NavCollisionStatus nav_collision_open_serviced(const uint8_t *packet,uint32_t bytes,NavCollision *out, void (*poll)(void *),void *ctx);
 NavCollisionStatus nav_collision_open(const uint8_t *packet,uint32_t bytes,NavCollision *out);
-/* Upright capsule centers and extents are Q16 in source XYZ, vertical axis Z.
+/* Native SH2 spatial queries require a word-aligned packet. Byte parsing can
+ * inspect an unaligned packet and discards its optional certificate lookup.
+ * Upright capsule centers and extents are Q16 in source XYZ, vertical axis Z.
  * radius <=4 units, halfsegment <=8 units, coordinates within +/-2048 units.
  * Conservative blocked interval; caller may reject movement. No sliding/physics.
  * LIMIT or INVALID must be treated as blocked by caller; hit remains unchanged. */

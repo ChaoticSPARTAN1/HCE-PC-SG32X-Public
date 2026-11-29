@@ -7,7 +7,7 @@ SECTIONS {
      RV=1 (SSF bank switch or MAPS.HXP transfer). bind_map() stays in SDRAM
      because it invokes SSF bank switches via game_asset_access(). */
   .romtext 0x0201f200 : {
-    *(.text.game_vehicle_rules_open) *(.text.game_sprites_open) *(.text.nav_collision_open*)
+    *(.rodata.nav_certs_crc) *(.text.capsule_crc) *(.text.solid_separated) *(.text.nav_collision_material) *(.text.game_vehicle_rules_open) *(.text.game_sprites_open) *(.text.nav_collision_open*)
     *(.text.world_open*) *(.text.world_bvh_open*)
     *(.text.game_cartridge_open) *(.text.game_banked_textures_open)
     *(.text.match_*) *(.text.projectiles_step*) *(.text.powerup_step*) *(.text.fire) *(.text.steer_homing*)
@@ -29,7 +29,7 @@ SECTIONS {
     *(.text.game_motion_*) *(.text.game_controls_*)
     *(.text.world_weapon_fx_draw*)
   }
-  ASSERT(SIZEOF(.romtext) > 0 && SIZEOF(.romtext) <= 0x15e00, "Cartridge parser slot exceeded")
+  ASSERT(SIZEOF(.romtext) > 0 && SIZEOF(.romtext) <= 0x16400, "Cartridge parser slot exceeded")
   . = 0x06000000;
   .text : { KEEP(*(.vectors)) *(.text*) *(.rodata*) *(.data*) }
   . = ALIGN(4); __load_end = .;

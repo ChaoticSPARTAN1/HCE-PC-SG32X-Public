@@ -37,10 +37,88 @@ static inline int child_valid(uint32_t c,uint32_t nodes,uint32_t leaf_count,int 
  if(!is_ncb2)return c==NAV_COLLISION_FREE;
  return (c&NAV_COLLISION_FREE)!=0u && (c&~NAV_COLLISION_FREE)<leaf_count;
 }
+
+
+static inline unsigned cert_index_value(const uint8_t *p,unsigned index)
+{
+ const uint8_t *v=p+2*index;
+ #if defined(__GNUC__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+ uint16_t n;__builtin_memcpy(&n,__builtin_assume_aligned(v,2),2);return n;
+ #else
+ return ((unsigned)v[0]<<8)|v[1];
+ #endif
+}
+static uint32_t capsule_crc(const uint8_t *p,uint32_t bytes,void (*poll)(void *),void *ctx)
+{
+ static const uint32_t nibble[16] __attribute__((section(".rodata.nav_certs_crc")))={0x00000000u,0x1db71064u,0x3b6e20c8u,0x26d930acu,0x76dc4190u,0x6b6b51f4u,0x4db26158u,0x5005713cu,0xedb88320u,0xf00f9344u,0xd6d6a3e8u,0xcb61b38cu,0x9b64c2b0u,0x86d3d2d4u,0xa00ae278u,0xbdbdf21cu};
+ uint32_t crc=UINT32_MAX;
+ while(bytes) {
+  unsigned chunk=bytes>256?256:bytes;bytes-=chunk;
+  while(chunk--){crc^=*p++;crc=(crc>>4)^nibble[crc&15u];crc=(crc>>4)^nibble[crc&15u];}
+  if(poll)poll(ctx);
+ }return ~crc;
+}
+static __attribute__((noinline,section(".text.nav_collision_open_certs"),optimize("Os")))
+void open_certs(NavCollision *t,const uint8_t *data,unsigned total,void (*poll)(void *),void *ctx)
+{
+ const uint8_t *p=data+t->bytes;unsigned bytes=total-t->bytes;
+ /* Normal cartridge packets are word-aligned. An unaligned legacy input
+    keeps its conservative BSP traversal before any direct table loads. */
+ if(((uintptr_t)p&3u) || bytes<20 || u32(p)!=UINT32_C(0x43455233))return;
+ unsigned n=u32(p+4),shift=u32(p+16),edges=t->nodes,idx_bytes=(2*t->nodes+5u)&~3u;
+ if(shift<16u || shift>30u || !n || n>65535 || 20+idx_bytes+n*20!=bytes || capsule_crc(data,t->bytes,poll,ctx)!=u32(p+8) ||
+     capsule_crc(p+16,bytes-16,poll,ctx)!=u32(p+12))return;
+ /* One range per original node. A populated range requires exactly one
+    solid child, which fixes its cell and direction without an extra key. */
+ const uint8_t *index=p+20,*base=index+idx_bytes,*row=base;unsigned next=0;
+ if(cert_index_value(index,0) || cert_index_value(index,edges)!=n)return;
+ for(unsigned e=0;e<edges;++e) {
+  unsigned end=cert_index_value(index,e+1);
+  if(end<next || end>n || end-next>8)return;
+  if(end!=next) {
+   const uint8_t *node=data+t->node_offset+e*12u;
+   if((u32(node+4)==NAV_COLLISION_SOLID)==(u32(node+8)==NAV_COLLISION_SOLID))return;
+  }
+  next=end;if(!(e&63u)&&poll)poll(ctx);
+ }
+ for(unsigned i=0;i<n;++i,row+=20) {
+  unsigned max=u32(row+12);uint64_t norm=0;
+  for(unsigned j=0;j<3;j++) {
+   int32_t v=s32(row+4*j);if(v< -ONE || v>ONE)return;norm+=(int64_t)v*v;
+  }
+  if(!norm || max>0x7fffffffu || norm>(uint64_t)max*max ||
+    (int64_t)s32(row+16)*(1u<<shift)< -(INT64_C(1)<<60) ||
+    (int64_t)s32(row+16)*(1u<<shift)>(INT64_C(1)<<60))return;
+  if(!(i&31u)&&poll)poll(ctx);
+ }
+ /* A verified extension is included in the bounded public byte count.
+    Legacy inputs retain the packet header's exact original byte count. */
+ t->bytes=total;
+}
+static __attribute__((noinline,optimize("Os")))
+int solid_separated(const NavCollision *t,unsigned edge,const int32_t *a,const int32_t *b,uint32_t r,uint32_t half)
+{
+ /* A linear halfspace separates the entire swept capsule when both spine
+    centers exceed its radius- and height-expanded outward support bound. */
+ uint32_t base_bytes=u32_fast(t->data+24);
+ if(t->bytes==base_bytes)return 0;
+ const uint8_t *header=t->data+base_bytes,*index=header+20;
+ unsigned node=edge>>1,lo=cert_index_value(index,node),hi=cert_index_value(index,node+1);
+ const uint8_t *p=index+((2*t->nodes+5u)&~3u)+20*lo;
+ uint32_t cert_scale=1u<<u32_fast(header+16);
+ for(;lo<hi;++lo,p+=20) {
+  int32_t x=s32_fast(p),y=s32_fast(p+4),z=s32_fast(p+8);
+  int64_t bound=(int64_t)s32_fast(p+16)*cert_scale+
+      (int64_t)u32_fast(p+12)*r+(int64_t)(z<0?-z:z)*half;
+  if((int64_t)x*a[0]+(int64_t)y*a[1]+(int64_t)z*a[2]>bound &&
+     (int64_t)x*b[0]+(int64_t)y*b[1]+(int64_t)z*b[2]>bound)return 1;
+ }
+ return 0;
+}
 #if defined(__sh__) && defined(__GNUC__) && !defined(__clang__)
 __attribute__((optimize("Os")))
 #endif
-NavCollisionStatus nav_collision_open(const uint8_t *data,uint32_t bytes,NavCollision *out)
+NavCollisionStatus nav_collision_open_serviced(const uint8_t *data,uint32_t bytes,NavCollision *out,void (*poll)(void *),void *ctx)
 {
  NavCollision t;uint32_t i,magic,version,min_header;int is_ncb2;
  if(!data || !out || bytes<32)return NAV_COLLISION_INVALID;
@@ -48,7 +126,10 @@ NavCollisionStatus nav_collision_open(const uint8_t *data,uint32_t bytes,NavColl
  if(!is_valid_tag(magic))return NAV_COLLISION_INVALID;
  is_ncb2=(magic==TAG_NCB2);
  min_header=is_ncb2 ? 64u : 32u;
- if(bytes<min_header || u32(data+24)!=bytes)return NAV_COLLISION_INVALID;
+ if(bytes<min_header)return NAV_COLLISION_INVALID;
+ uint32_t total=bytes;
+ if(is_ncb2 && u32(data+24)<bytes && u32(data+24)>=min_header)bytes=u32(data+24);
+ if(u32(data+24)!=bytes)return NAV_COLLISION_INVALID;
  version=u32(data+4);
  if(version!=1 && version!=2)return NAV_COLLISION_INVALID;
  t.data=data;t.bytes=bytes;t.nodes=u32(data+8);t.planes=u32(data+12);t.node_offset=u32(data+16);t.plane_offset=u32(data+20);t.margin=u32(data+28);t.tag=magic;
@@ -87,10 +168,12 @@ NavCollisionStatus nav_collision_open(const uint8_t *data,uint32_t bytes,NavColl
   if(bytes-t.leaf_cluster_offset!=leaf_padded)return NAV_COLLISION_INVALID;
  }
  for(i=0;i<t.nodes;i++) {
+  if(!(i&63u)&&poll)poll(ctx);
   const uint8_t *n=data+t.node_offset+i*12;
   if(u32(n)>=t.planes || !child_valid(u32(n+4),t.nodes,t.leaf_count,is_ncb2) || !child_valid(u32(n+8),t.nodes,t.leaf_count,is_ncb2))return NAV_COLLISION_INVALID;
  }
  for(i=0;i<t.planes;i++) {
+  if(!(i&63u)&&poll)poll(ctx);
   const uint8_t *p=data+t.plane_offset+i*16;int64_t norm=0;unsigned j;int32_t d=s32(p+12);
   if(d < -BOUND || d>BOUND)return NAV_COLLISION_INVALID;
   for(j=0;j<3;j++){int32_t n=s32(p+j*4);if(n < -ONE || n>ONE)return NAV_COLLISION_INVALID;norm+=(int64_t)n*n;}
@@ -98,6 +181,7 @@ NavCollisionStatus nav_collision_open(const uint8_t *data,uint32_t bytes,NavColl
   if(norm < -(INT64_C(1)<<38) || norm>(INT64_C(1)<<38))return NAV_COLLISION_INVALID;
  }
  if(is_ncb2) {
+  if(total>bytes)open_certs(&t,data,total,poll,ctx);
   *out=t;
  } else {
   out->data=t.data;out->bytes=t.bytes;out->nodes=t.nodes;out->planes=t.planes;
@@ -106,6 +190,8 @@ NavCollisionStatus nav_collision_open(const uint8_t *data,uint32_t bytes,NavColl
  }
  return NAV_COLLISION_OK;
 }
+NavCollisionStatus nav_collision_open(const uint8_t *data,uint32_t bytes,NavCollision *out)
+{return nav_collision_open_serviced(data,bytes,out,0,0);}
 /* numerator <= denominator. Fraction computation avoids wide division helpers. */
 static uint32_t fraction(uint64_t numerator,uint64_t denominator,int ceil_result)
 {
@@ -145,8 +231,9 @@ NavCollisionStatus nav_collision_sweep(const NavCollision *t,const int32_t start
  int32_t entry_plane=0;
  for(;;) {
   if(++found.visited>budget)return NAV_COLLISION_LIMIT;
-  if(child==NAV_COLLISION_SOLID) {
+  if((child>>30)==1u) {
    if(!found.blocked || lo<found.fraction_q16) {
+    if(radius && t->tag==TAG_NCB2 && solid_separated(t,child-UINT32_C(0x40000000),start,end,radius+t->margin,halfsegment))goto pop_next;
     found.blocked=1;found.fraction_q16=lo;found.initial_overlap=(lo==0);found.entry_plane=entry_plane;
     if(lo==0)break;
    }
@@ -157,6 +244,9 @@ NavCollisionStatus nav_collision_sweep(const NavCollision *t,const int32_t start
   const uint8_t *n=nodes_base+child*12u;
   uint32_t plane=u32_fast(n),back=u32_fast(n+4),front=u32_fast(n+8);
   if(plane>=t->planes)return NAV_COLLISION_INVALID;
+  /* Carry the original solid branch ID through the existing traversal stack. */
+  if(back==NAV_COLLISION_SOLID)back=UINT32_C(0x40000000)+(child*2u);
+  if(front==NAV_COLLISION_SOLID)front=UINT32_C(0x40000001)+(child*2u);
   const uint8_t *p=planes_base+plane*16u;
   int32_t nx=s32_fast(p),ny=s32_fast(p+4),nz=s32_fast(p+8);
   int64_t a=(int64_t)nx*sx+(int64_t)ny*sy+(int64_t)nz*sz-(int64_t)s32_fast(p+12)*ONE;

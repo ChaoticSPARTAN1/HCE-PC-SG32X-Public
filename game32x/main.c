@@ -2694,7 +2694,7 @@ static unsigned bind_map(Game *g, GameCartridge cartridge, const RasterHooks *ho
     if (a[GAME_SKY].data && !game_sky_open(a[GAME_SKY].data, a[GAME_SKY].bytes, g->textures.palette, &g->sky)) return 16;
     if (a[GAME_MENU_RING].data && !game_menu_ring_open(game_asset_access(a[GAME_MENU_RING]), a[GAME_MENU_RING].bytes,
                                                        &g->menu_ring, hooks)) return game_bank_faulted() ? 15 : 17;
-    if (nav_collision_open(a[GAME_COLLISION].data, a[GAME_COLLISION].bytes, &g->collision) != NAV_COLLISION_OK) return 4;
+    if (nav_collision_open_serviced(a[GAME_COLLISION].data, a[GAME_COLLISION].bytes, &g->collision, bench_timer_poll, &g->timer) != NAV_COLLISION_OK) return 4;
     if (!match_rules_open(a[GAME_RULES].data, a[GAME_RULES].bytes, &g->rules) ||
         !match_profile_open(a[GAME_PROFILE].data, a[GAME_PROFILE].bytes, &g->profile, &g->motion.rates.linear_q16_per_second) ||
         !match_pickups_open(a[GAME_PICKUPS].data, a[GAME_PICKUPS].bytes, g->pickups, MATCH_MAX_PICKUPS,

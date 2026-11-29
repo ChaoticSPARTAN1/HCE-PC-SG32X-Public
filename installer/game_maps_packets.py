@@ -131,21 +131,24 @@ def navigation_packet(tree, cancelled, materials=None, leaf_clusters=None):
     return bytes(packet), nodes, tuple(planes)
 
 
-def _standing_clear(nodes, planes, eye, biped):
+def _standing_clear(nodes, planes, eye, biped, certificates=None):
     """Evaluate the zero-length NCB1/NCB2 sweep with the native visit/stack bounds."""
     center = (*eye[:2], eye[2] - biped['eye_to_center_q16'])
     radius = biped['radius_q16']
     halfsegment = biped['halfsegment_q16']
     if any(abs(v) > NAV_COORDINATE_BOUND for v in center) or radius > 262144 or halfsegment > 524288:
         return False
-    stack = [0]
+    stack = [(0, 0)]
     remaining = len(nodes) * 4 + 64
     while stack:
-        child = stack.pop()
+        child, terminal_edge = stack.pop()
         remaining -= 1
         if remaining < 0 or len(stack) >= 64:
             return False
         if child == 0xFFFFFFFF:
+            if certificates and any(axis.separates(center, radius + NAV_MARGIN, halfsegment)
+                                    for axis in certificates.get(terminal_edge, ())):
+                continue
             return False
         if child & 0x80000000:
             continue
@@ -154,9 +157,9 @@ def _standing_clear(nodes, planes, eye, biped):
         projection = nx * center[0] + ny * center[1] + nz * center[2] - distance * Q30
         support = (radius + NAV_MARGIN) * Q30 + halfsegment * abs(nz)
         if projection <= support:
-            stack.append(back)
+            stack.append((back, child * 2))
         if projection >= -support:
-            stack.append(front)
+            stack.append((front, child * 2 + 1))
         if len(stack) > 64:
             return False
     return True
@@ -170,7 +173,7 @@ def camera_for_start(start, biped):
     return (*eye, sine, -cosine, 0, 0, 0, Q30, cosine, sine, 0)
 
 
-def spawn_packet(starts, biped, nodes, planes, cancelled):
+def spawn_packet(starts, biped, nodes, planes, cancelled, certificates=None):
     rows, accepted, rejected = [], [], []
     for index, start in enumerate(starts):
         inputs._check_cancel(cancelled)
@@ -178,7 +181,7 @@ def spawn_packet(starts, biped, nodes, planes, cancelled):
             rejected.append({'index': index, 'reason': 'Start has no binding to this BSP'})
             continue
         eye = camera_for_start(start, biped)[:3]
-        if not _standing_clear(nodes, planes, eye, biped):
+        if not _standing_clear(nodes, planes, eye, biped, certificates):
             rejected.append({'index': index, 'reason': 'Standing capsule does not clear the NCB1 guard'})
             continue
         yaw = round(start['facing'] / math.tau * (1 << 32)) & 0xFFFFFFFF

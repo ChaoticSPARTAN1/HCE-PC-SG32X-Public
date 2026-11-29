@@ -7,7 +7,7 @@ import json
 import math
 from pathlib import Path
 
-from . import bitmaps, cache, collision, core, game_maps_packets as packets, game_sky, inputs
+from . import bitmaps, cache, collision, core, game_collision_certs, game_maps_packets as packets, game_sky, inputs
 from . import ladder_geometry, materials, objective_modes, placements, spatial, teleporter_materials, teleporter_surfaces
 from . import texturebake, visibility, world
 from .layouts import LayoutCatalog, LOCK_SHA256
@@ -152,7 +152,10 @@ def _bake_one(folder, map_id, observation, expected, external, schemas, cancelle
     hierarchy = spatial.build_world_bvh(world_blob, cancelled=cancelled, leaf_size=bvh_leaf_size)
     navigation, nodes, planes = packets.navigation_packet(
         solid.trees[0], cancelled, solid.materials, leaf_clusters=solid.render_leaf_clusters)
-    spawns, accepted, rejected = packets.spawn_packet(source_placements.players, biped, nodes, planes, cancelled)
+    navigation, certificates, certificate_receipt = game_collision_certs.build(
+        solid.trees[0], navigation, nodes, planes, source_placements.players, biped, cancelled)
+    spawns, accepted, rejected = packets.spawn_packet(
+        source_placements.players, biped, nodes, planes, cancelled, certificates)
     slayer = [i for i in accepted if packets.SLAYER_TYPES.intersection(source_placements.players[i]['game_types'])]
     if len(slayer) < 4:
         raise inputs.InputError('Fewer than four source Slayer starts pass the standing collision guard')
@@ -220,6 +223,7 @@ def _bake_one(folder, map_id, observation, expected, external, schemas, cancelle
         'source_alias': alias, 'source_sha256': expected, 'source_bsp_datum': geometry.datum,
         'source_bsp_sha256': geometry.source_sha256, 'layout_lock_sha256': LOCK_SHA256,
         'geometry': geometry_meta, 'visibility': visible.summary(), 'collision': solid.summary(),
+        'capsule_certificates': certificate_receipt,
         'placements': source_placements.summary(), 'biped': biped, 'teleporters': teleport_records,
         'ladders': {'contours': len(ladder_records),
                     'source_faces': sum(len(row['surface_ids']) for row in ladder_records)},
