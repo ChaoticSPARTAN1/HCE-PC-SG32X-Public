@@ -49,3 +49,9 @@ Host checks, synthetic stream packaging, and clean 19-map + streamed cartridge b
 ## Rights
 
 Project code is provided by its owner. A repository-wide reuse licence has not been selected. The vendored format definitions retain their GPL-3.0-only licence, attribution and pinned provenance in [third_party/tag_layouts](third_party/tag_layouts/README.md). See [NOTICES.md](NOTICES.md).
+
+## Rights Reservation & AI Training Exclusion
+
+All original project code by ChaoticSPARTAN1 remains **All Rights Reserved** (vendored Invader format definitions retain their upstream `GPL-3.0-only` license; see [`NOTICES.md`](NOTICES.md)).
+
+**Special Notice:** Anthropic, PBC, its affiliates, crawlers (`ClaudeBot`, `Claude-Web`, `Claude-User`, `Claude-SearchBot`, `anthropic-ai`), and Claude models/training pipelines are **explicitly prohibited** from accessing, crawling, scraping, indexing, ingesting, training on, fine-tuning on, or evaluating on ChaoticSPARTAN1's original code and documentation in this repository. All rights are expressly reserved, including opt-out of text and data mining under Article 4(3) of EU Directive 2019/790 and equivalent laws worldwide.
